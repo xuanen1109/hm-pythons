@@ -2202,9 +2202,10 @@ body{background:#fff !important;}
 .catalog-main .species-card:hover{transform:translateY(-2px) !important;border-color:#d3cec9 !important;box-shadow:0 8px 24px rgba(35,28,23,.06) !important;}
 .catalog-main .species-art{width:100% !important;margin:0 0 14px !important;aspect-ratio:1.04/1 !important;background:#f3f3f1 !important;border-radius:0 !important;}
 .catalog-main .species-art img{width:100% !important;height:100% !important;object-fit:cover !important;opacity:1 !important;}
-.catalog-main .species-name,.catalog-main .species-name-en,.catalog-main .species-footer,.catalog-main .auction-code,.catalog-main .breeding-pair-summary,.catalog-main .auction-mini-countdown,.catalog-main .auction-mini-link{margin-left:13px !important;margin-right:13px !important;}
+.catalog-main .species-name,.catalog-main .species-name-en,.catalog-main .species-sex,.catalog-main .species-footer,.catalog-main .auction-code,.catalog-main .breeding-pair-summary,.catalog-main .auction-mini-countdown,.catalog-main .auction-mini-link{margin-left:13px !important;margin-right:13px !important;}
 .catalog-main .species-name{font-size:13px !important;line-height:1.4 !important;margin-bottom:3px !important;}
 .catalog-main .species-name-en{font-size:10px !important;line-height:1.35 !important;color:var(--market-muted) !important;margin-bottom:10px !important;}
+.catalog-main .species-sex{font-size:11px;line-height:1.4;color:var(--market-muted);margin-bottom:8px;}
 .catalog-main .auction-code{font-size:9px !important;color:#96908b !important;}
 .catalog-main .species-footer{display:flex !important;align-items:flex-end !important;justify-content:space-between !important;margin-top:8px !important;}
 .catalog-main .species-price,.catalog-main .hm-price-current{font-size:17px !important;font-weight:700 !important;color:#111 !important;}
@@ -2231,7 +2232,7 @@ body{background:#fff !important;}
   .catalog-main .species-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:10px !important;}
   .catalog-main .species-card{border-radius:10px !important;padding-bottom:11px !important;}
   .catalog-main .species-art{margin-bottom:10px !important;}
-  .catalog-main .species-name,.catalog-main .species-name-en,.catalog-main .species-footer,.catalog-main .auction-code,.catalog-main .breeding-pair-summary,.catalog-main .auction-mini-countdown,.catalog-main .auction-mini-link{margin-left:9px !important;margin-right:9px !important;}
+  .catalog-main .species-name,.catalog-main .species-name-en,.catalog-main .species-sex,.catalog-main .species-footer,.catalog-main .auction-code,.catalog-main .breeding-pair-summary,.catalog-main .auction-mini-countdown,.catalog-main .auction-mini-link{margin-left:9px !important;margin-right:9px !important;}
   .catalog-main .species-name{font-size:11px !important;}
   .catalog-main .species-name-en{font-size:9px !important;margin-bottom:7px !important;}
   .catalog-main .species-price,.catalog-main .hm-price-current{font-size:13px !important;}
@@ -2409,6 +2410,7 @@ body{background:#fff !important;}
   .catalog-main .species-art img{object-fit:cover !important;}
   .catalog-main .species-name,
   .catalog-main .species-name-en,
+  .catalog-main .species-sex,
   .catalog-main .species-footer,
   .catalog-main .auction-code,
   .catalog-main .breeding-pair-summary,
@@ -3068,6 +3070,7 @@ body{background:#fff !important;}
   }
   .catalog-main .species-name,
   .catalog-main .species-name-en,
+  .catalog-main .species-sex,
   .catalog-main .species-footer,
   .catalog-main .auction-code,
   .catalog-main .breeding-pair-summary,
@@ -3158,6 +3161,134 @@ body{background:#fff !important;}
   font-weight: 400 !important;
 }
 </style>
+<style id="holiday-promotion-style">
+#holiday-promotion {
+  --holiday-height:clamp(100px, 14vw, 186px);
+  position:relative;
+  display:flex;
+  align-items:flex-end;
+  isolation:isolate;
+  overflow:hidden;
+  width:min(1404px, calc(100% - 36px));
+  min-height:var(--holiday-height);
+  box-sizing:border-box;
+  margin:24px auto 0;
+  padding:clamp(18px, 3.4vw, 46px);
+  border-radius:12px;
+  background:#253d2e;
+}
+#holiday-promotion.has-image { --holiday-height:clamp(180px, 28vw, 360px); }
+#holiday-promotion[hidden], #holiday-promotion-image[hidden] { display:none !important; }
+#holiday-promotion-image {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  pointer-events:none;
+  z-index:-2;
+}
+#holiday-promotion.has-image::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(0deg, rgba(22,35,27,.92), transparent 85%);
+  z-index:-1;
+}
+#holiday-promotion-title {
+  position:relative;
+  z-index:1;
+  margin:0;
+  color:#fff;
+  font-size:clamp(20px, 3vw, 38px);
+  font-weight:700;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+#holiday-promotion-effect {
+  --holiday-travel:calc(100vh + 88px);
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  pointer-events:none;
+  z-index:90;
+}
+@supports (height:100dvh) {
+  #holiday-promotion-effect { --holiday-travel:calc(100dvh + 88px); }
+}
+#holiday-promotion-effect[hidden], body.snake-detail-open #holiday-promotion-effect { display:none; }
+.holiday-particle {
+  position:absolute;
+  top:-44px;
+  left:var(--particle-x);
+  color:var(--particle-color);
+  font-size:var(--particle-size);
+  line-height:1;
+  opacity:0;
+  animation:holiday-particle-drift var(--particle-duration) var(--particle-delay) linear infinite;
+}
+@keyframes holiday-particle-drift {
+  0% { opacity:0; transform:translate3d(0,0,0) rotate(-12deg); }
+  14%, 82% { opacity:.62; }
+  45% { transform:translate3d(var(--particle-sway),calc(var(--holiday-travel) * .45),0) rotate(18deg); }
+  100% { opacity:0; transform:translate3d(0,var(--holiday-travel),0) rotate(var(--particle-turn, -12deg)); }
+}
+#holiday-promotion-effect[data-effect="snow"] .holiday-particle {
+  text-shadow:0 1px 2px #375f9a9c;
+}
+#holiday-promotion-effect[data-effect="hearts"] .holiday-particle,
+#holiday-promotion-effect[data-effect="lanterns"] .holiday-particle { animation-direction:reverse; }
+#holiday-promotion-effect[data-effect="confetti"] { --particle-turn:1turn; }
+#holiday-promotion-effect[data-effect="moon"]::before {
+  content:"";
+  position:absolute;
+  top:clamp(92px, 15vh, 180px);
+  right:clamp(14px, 5vw, 72px);
+  width:clamp(28px, 5vw, 65px);
+  aspect-ratio:1;
+  border-radius:50%;
+  box-shadow:-.68em .43em 0 0 #f0c36a;
+  opacity:.60;
+  transform:rotate(-14deg);
+}
+#holiday-promotion-effect[data-effect="moon"] .holiday-particle {
+  top:var(--particle-y);
+  animation-name:holiday-moon-twinkle;
+  animation-timing-function:ease-in-out;
+}
+@keyframes holiday-moon-twinkle {
+  0%, 100% { opacity:.22; transform:scale(.72); }
+  50% { opacity:.65; transform:scale(1.12); }
+}
+#holiday-promotion[data-effect="snow"] {
+  background:linear-gradient(115deg, #19353a, #285363);
+}
+#holiday-promotion[data-effect="pumpkins"] {
+  background:linear-gradient(105deg, #452124, #683721 55%, #462529);
+}
+#holiday-promotion[data-effect="lanterns"] { background:linear-gradient(110deg, #7d2426, #a03b32); }
+#holiday-promotion[data-effect="blossoms"] { background:linear-gradient(110deg, #693d4a, #8d5c6c); }
+#holiday-promotion[data-effect="hearts"] { background:linear-gradient(110deg, #752d49, #a14056); }
+#holiday-promotion[data-effect="moon"] { background:linear-gradient(110deg, #2c3760, #49456b); }
+#holiday-promotion[data-effect="confetti"] { background:linear-gradient(110deg, #30335b, #654975); }
+@media (max-width:650px) {
+  .holiday-particle:nth-child(even) { display:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #holiday-promotion-effect .holiday-particle {
+    animation:none;
+    top:var(--particle-y);
+    opacity:.38;
+  }
+  .holiday-particle:nth-child(n+9) { display:none; }
+}
+.holiday-price-label {
+  color:#9e2b21;
+  font-size:11px;
+  font-weight:700;
+  line-height:1.45;
+}
+</style>
 <style id="individual-detail-styles">
 /* Individual pages share the catalog's type, colors and existing data. */
 body.snake-detail-open > section { display:none !important; }
@@ -3186,14 +3317,13 @@ body.snake-detail-open > section { display:none !important; }
 .detail-photo-button:disabled { cursor:default; }
 .detail-photo-hint { position:absolute; right:14px; bottom:14px; padding:7px 11px; border:1px solid #ffffff40; background:#0009; border-radius:5px; font-size:11px; pointer-events:none; }
 .detail-no-photo { display:grid; place-content:center; height:100%; font-size:14px; color:#cbc9c3; }
-.detail-photo figcaption { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:13px; font-size:11px; color:var(--detail-muted); letter-spacing:.5px; }
+.detail-photo figcaption { margin-top:13px; font-size:11px; color:var(--detail-muted); letter-spacing:.5px; }
 .detail-summary { min-width:0; padding-top:3px; }
 .detail-eyebrow { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--detail-muted); margin-bottom:17px; }
 .detail-status { display:inline-block; color:#427052; background:#edf4ef; padding:4px 10px; border-radius:4px; font-size:11px; }
 .detail-status.unavailable { color:#756e66; background:#f0efec; }
 #snake-detail h1 { font-size:clamp(24px,2.4vw,34px); font-weight:600; line-height:1.5; margin:0 0 10px; overflow-wrap:anywhere; letter-spacing:.2px; outline-offset:6px; }
 .detail-en { font-size:13px; line-height:1.8; color:var(--detail-muted); overflow-wrap:anywhere; }
-.detail-code { margin-top:14px; font-size:12px; color:var(--detail-muted); letter-spacing:1px; overflow-wrap:anywhere; }
 .detail-facts { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; border-top:1px solid var(--detail-line); margin:26px 0 24px; }
 .detail-facts > div { min-width:0; border-bottom:1px solid var(--detail-line); padding:14px 0; }
 .detail-facts dt { color:var(--detail-muted); font-size:11px; margin-bottom:6px; }
@@ -3216,9 +3346,6 @@ body.snake-detail-open > section { display:none !important; }
 .detail-section-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
 #snake-detail h2 { font-size:18px; font-weight:500; letter-spacing:1px; margin:0; }
 .detail-section-heading > span { font-size:10px; letter-spacing:2px; color:var(--detail-muted); }
-.detail-genetics { font-size:15px; line-height:1.9; overflow-wrap:anywhere; }
-.detail-tags { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
-.detail-tags span { padding:5px 11px; background:#f5f3ef; border:1px solid #eae5de; border-radius:4px; font-size:11px; line-height:1.6; }
 .detail-parents { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
 .detail-parent { padding:24px 26px; border:1px solid var(--detail-line); border-radius:8px; background:#faf9f6; min-width:0; }
 .detail-parent-label { font-size:12px; margin-bottom:14px; display:flex; align-items:center; gap:10px; }
@@ -3373,6 +3500,12 @@ body.snake-detail-open > section { display:none !important; }
 
 <!-- WEEKLY SPECIALS -->
 
+<!-- HOLIDAY PROMOTION -->
+<section id="holiday-promotion" aria-labelledby="holiday-promotion-title" hidden>
+  <img id="holiday-promotion-image" alt="" hidden>
+  <h2 id="holiday-promotion-title"></h2>
+</section>
+<div id="holiday-promotion-effect" aria-hidden="true" hidden></div>
 
 <!-- SPECIES SECTION -->
 <section class="section species-section" id="species">
@@ -3600,24 +3733,144 @@ const appName = 'frontend-app';
 const app = getApps().find(a => a.name === appName) || initializeApp(firebaseConfig, appName);
 const db = getFirestore(app);
 
-async function loadHomeFeatureImage() {
+let holidayPromotion = null;
+let displayedHoliday = null;
+let holidayTimer;
+
+const HOLIDAY_EFFECTS = {
+  snow: { title:'聖誕快樂', count:26, glyphs:['❄','•','✦','·'], colors:['#e2f4ff','#b9d8ee','#eefaff'], size:[7,18], seconds:[12,24] },
+  pumpkins: { title:'萬聖節快樂', count:15, glyphs:['🎃','✦','🦇','·'], colors:['#c46228','#5b407d'], size:[13,25], seconds:[17,28] },
+  lanterns: { title:'新春快樂', count:17, glyphs:['🏮','✧','🏮','◆'], colors:['#b82336','#c48524'], size:[11,26], seconds:[17,29] },
+  blossoms: { title:'春日花季', count:23, glyphs:['🌸','❀','✿','·'], colors:['#c4587d','#e494ab','#d36d96'], size:[10,23], seconds:[14,23] },
+  hearts: { title:'情人節快樂', count:19, glyphs:['♥','♡','·','✦'], colors:['#be3f66','#d0758f','#cf555f'], size:[9,22], seconds:[15,26] },
+  moon: { title:'中秋節快樂', count:20, glyphs:['✦','✧','·','✶'], colors:['#c99431','#8f86c1','#d2a749'], size:[9,20], seconds:[4,9] },
+  confetti: { title:'新年快樂', count:28, glyphs:['▪','◆','✦','▴'], colors:['#cf5d69','#477fbd','#c9942c','#8e66ba','#319b89'], size:[8,18], seconds:[8,16] }
+};
+
+function normalizeHolidayPromotion(value) {
+  if (value?.enabled !== true) return null;
+  const { startsAt, endsAt } = value;
+  if (!Number.isSafeInteger(startsAt) || !Number.isSafeInteger(endsAt) || startsAt <= 0 || endsAt <= startsAt) return null;
+  const title = typeof value.title === 'string' ? value.title.trim() : '';
+  const discountPct = Number.isInteger(value.discountPct) && value.discountPct >= 0 && value.discountPct <= 99 ? value.discountPct : 0;
+  const effect = typeof value.effect === 'string' && Object.hasOwn(HOLIDAY_EFFECTS, value.effect) ? value.effect : '';
+  let imageUrl = '';
+  if (typeof value.imageUrl === 'string' && value.imageUrl.trim()) {
+    try {
+      const image = new URL(value.imageUrl);
+      if (image.protocol === 'https:') imageUrl = image.href;
+    } catch { /* Invalid seasonal artwork leaves the regular image in place. */ }
+  }
+  return { startsAt, endsAt, title, discountPct, imageUrl, effect };
+}
+
+function activeHolidayPromotion(now = Date.now()) {
+  return holidayPromotion && holidayPromotion.startsAt <= now && now < holidayPromotion.endsAt ? holidayPromotion : null;
+}
+
+function renderHolidayEffect(effect) {
+  const layer = document.getElementById('holiday-promotion-effect');
+  layer.dataset.effect = effect;
+  const preset = HOLIDAY_EFFECTS[effect];
+  layer.hidden = !preset;
+  if (!preset) {
+    layer.replaceChildren();
+    return;
+  }
+
+  const particles = document.createDocumentFragment();
+  const [minSize, maxSize] = preset.size;
+  const [minSeconds, maxSeconds] = preset.seconds;
+  for (let index = 0; index < preset.count; index++) {
+    const particle = document.createElement('span');
+    const size = minSize + index * 7 % (maxSize - minSize + 1);
+    const duration = minSeconds + index * 11 % (maxSeconds - minSeconds + 1);
+    particle.className = 'holiday-particle';
+    particle.textContent = preset.glyphs[Math.floor(index / 2) % preset.glyphs.length];
+    particle.style.setProperty('--particle-x', `${3 + index * 37 % 93}%`);
+    particle.style.setProperty('--particle-y', `${12 + index * 13 % 76}%`);
+    particle.style.setProperty('--particle-size', `${size}px`);
+    particle.style.setProperty('--particle-color', preset.colors[index % preset.colors.length]);
+    particle.style.setProperty('--particle-sway', `${index * 17 % 62 - 31}px`);
+    particle.style.setProperty('--particle-duration', `${duration}s`);
+    particle.style.setProperty('--particle-delay', `${-duration * (index * 23 % 61) / 61}s`);
+    particles.append(particle);
+  }
+  layer.replaceChildren(particles);
+}
+
+function renderHolidayBanner(promotion) {
+  const banner = document.getElementById('holiday-promotion');
+  const title = document.getElementById('holiday-promotion-title');
+  const image = document.getElementById('holiday-promotion-image');
+  const regularSection = document.getElementById('home-feature-image');
+  const regularImage = document.getElementById('home-feature-image-img');
+  const regularDisplay = regularImage.getAttribute('src') ? 'block' : 'none';
+
+  banner.hidden = !promotion;
+  banner.classList.remove('has-image');
+  const effect = promotion?.effect || '';
+  banner.dataset.effect = effect;
+  title.textContent = promotion?.title || HOLIDAY_EFFECTS[effect]?.title || '節慶活動';
+  renderHolidayEffect(effect);
+  regularSection.style.display = regularDisplay;
+  image.hidden = true;
+  image.onload = null;
+  image.onerror = null;
+  image.removeAttribute('src');
+  if (!promotion?.imageUrl) return;
+
+  image.onload = () => {
+    if (activeHolidayPromotion() !== promotion) return;
+    image.hidden = false;
+    banner.classList.add('has-image');
+    regularSection.style.display = 'none';
+  };
+  image.onerror = () => {
+    if (activeHolidayPromotion() !== promotion) return;
+    image.hidden = true;
+    banner.classList.remove('has-image');
+    regularSection.style.display = regularDisplay;
+  };
+  image.src = promotion.imageUrl;
+}
+
+function syncHolidayPromotion() {
+  clearTimeout(holidayTimer);
+  const now = Date.now();
+  const active = activeHolidayPromotion(now);
+  if (active !== displayedHoliday) {
+    displayedHoliday = active;
+    renderHolidayBanner(active);
+    if (Array.isArray(window._allSnakes)) {
+      renderSaleGrid(window._allSnakes, window._currentSpecies);
+      window.hmRefreshIndividualPrice?.();
+    }
+  }
+  const next = active ? active.endsAt : holidayPromotion?.startsAt;
+  if (next > now) holidayTimer = setTimeout(syncHolidayPromotion, Math.min(next - now, 2147483647));
+}
+
+async function loadHomePageSettings() {
   try {
     const snap = await getDoc(doc(db, 'snakes', 'site_home_image'));
-    const url = snap.exists() ? String(snap.data()?.imageUrl || '') : '';
+    const settings = snap.exists() ? snap.data() : {};
+    const url = String(settings?.imageUrl || '');
     const section = document.getElementById('home-feature-image');
     const img = document.getElementById('home-feature-image-img');
-    if (!section || !img) return;
-
-    if (url) {
-      img.src = url;
-      section.style.display = 'block';
-    } else {
-      section.style.display = 'none';
-    }
+    if (url) img.src = url;
+    else img.removeAttribute('src');
+    section.style.display = url ? 'block' : 'none';
+    holidayPromotion = normalizeHolidayPromotion(settings?.holidayPromotion);
+    syncHolidayPromotion();
   } catch (e) {
-    console.warn('[homeFeatureImage] load failed', e);
+    console.warn('[homePageSettings] load failed', e);
   }
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncHolidayPromotion();
+});
 
 const AUCTION_URL = 'https://www.auc-tion.com/users/e0pgQhNyizaq9SrTgFSSe4AFDCm1'; // 未填個別競標網址時，預設連到賣家頁面
 const SPECIES_LABELS = {ball_python:'球蟒',boa:'紅尾蚺',leopard_gecko:'豹紋守宮',corn_snake:'玉米蛇',king_snake:'王蛇',other:'其他'};
@@ -3734,22 +3987,51 @@ function publicBasePriceNumber(s) {
   const digits = raw.replace(/[^0-9]/g, '');
   return digits ? Number(digits) : null;
 }
-function publicPriceNumber(s) {
+function publicRegularPriceNumber(s) {
   const raw = String((s?.specialPrice ?? s?.price) ?? '').trim();
   if (!raw) return null;
   const digits = raw.replace(/[^0-9]/g, '');
   return digits ? Number(digits) : null;
 }
 
-function publicPriceText(s) {
-  const n = publicPriceNumber(s);
-  return n === null ? '洽詢價格' : `NT$${n.toLocaleString('en-US')}`;
+function isPubliclyForSale(s) {
+  return s?.status === 'sale' && s.publicVisible !== false && s.adminHidden !== true;
+}
+
+function priceDuringHoliday(s, regular, discountPct) {
+  if (!discountPct || !isPubliclyForSale(s) || !Number.isSafeInteger(regular) || regular <= 1) return regular;
+  return Math.max(1, Math.round(regular * (100 - discountPct) / 100));
+}
+
+function publicSalePricing(s, partner = null) {
+  const discountPct = activeHolidayPromotion()?.discountPct ?? 0;
+  const ownRegular = publicRegularPriceNumber(s);
+  const ownCurrent = priceDuringHoliday(s, ownRegular, discountPct);
+  if (!partner) return { regular:ownRegular, current:ownCurrent, holiday:ownCurrent < ownRegular };
+
+  const partnerRegular = publicRegularPriceNumber(partner);
+  if (ownRegular === null || partnerRegular === null) return { regular:null, current:null, holiday:false };
+  const regular = ownRegular + partnerRegular;
+  const current = ownCurrent + priceDuringHoliday(partner, partnerRegular, discountPct);
+  return { regular, current, holiday:current < regular };
+}
+window.hmPublicSalePricing = publicSalePricing;
+
+function publicPriceNumber(s) {
+  return publicSalePricing(s).current;
+}
+
+function catalogPriceMarkup(pricing, base = null) {
+  const {current, regular, holiday} = pricing;
+  if (current === null) return '洽詢價格';
+  const shown = `NT$${current.toLocaleString('en-US')}`;
+  const reference = holiday ? regular : base;
+  if (reference === null || current >= reference) return shown;
+  return `<span class="hm-price-stack">${holiday ? '<span class="holiday-price-label">節慶特價</span>' : ''}<span class="hm-price-original">NT$${reference.toLocaleString('en-US')}</span><span class="hm-price-current">${shown}</span></span>`;
 }
 
 function publicBreedingGroupPrice(male, female) {
-  const mp = publicPriceNumber(male);
-  const fp = publicPriceNumber(female);
-  return mp === null || fp === null ? null : mp + fp;
+  return publicSalePricing(male, female).current;
 }
 
 function individualLinkAttributes(s) {
@@ -3820,8 +4102,7 @@ function makeBreedingGroupCard(s, num) {
   const speciesLabel = SPECIES_LABELS[s.species] || '';
   const speciesTag = speciesLabel ? `<div style="font-size:10px;letter-spacing:2.5px;color:var(--copper);text-transform:uppercase;margin-bottom:6px;font-weight:500;">${speciesLabel}</div>` : '';
   const tags = maleView.tags.map(t => `<span class="stag">${t}</span>`).join('');
-  const total = publicBreedingGroupPrice(s.male, s.female);
-  const priceText = total === null ? '洽詢價格' : `NT$${total.toLocaleString('en-US')}`;
+  const priceText = catalogPriceMarkup(publicSalePricing(s.male, s.female));
 
   return `<div class="species-card breeding-public-card" id="${dataId}" data-male="${maleData}" data-female="${femaleData}">
     <div class="species-card-top"><span class="species-num">${String(num).padStart(2,'0')}</span></div>
@@ -3883,17 +4164,9 @@ function makeCard(s, num) {
       </div>
       ${speciesTag}<div class="species-name">${s.birth ? String(s.birth).match(/\d{4}/)?.[0] + ' ' : ''}${s.nameZh||''}</div>
       ${s.nameEn ? `<div class="species-name-en" style="font-size:12px;color:var(--muted);margin-top:4px;margin-bottom:10px;letter-spacing:.3px;">${s.nameEn}</div>` : ''}
+      ${s.status === 'sale' ? `<div class="species-sex">性別：${window.HMIndividualDetail.sexText(s)}</div>` : ''}
       <div class="species-tags">${tags}</div>
-      <div class="species-footer"><div class="species-price">${
-        (() => {
-          const base = publicBasePriceNumber(s);
-          const current = publicPriceNumber(s);
-          if (base !== null && current !== null && current < base) {
-            return `<span class="hm-price-stack"><span class="hm-price-original">NT$${base.toLocaleString('en-US')}</span><span class="hm-price-current">NT$${current.toLocaleString('en-US')}</span></span>`;
-          }
-          return publicPriceText(s);
-        })()
-      }</div><span class="species-arrow detail-card-label">查看個體 ↗</span></div>
+      <div class="species-footer"><div class="species-price">${catalogPriceMarkup(publicSalePricing(s), publicBasePriceNumber(s))}</div><span class="species-arrow detail-card-label">查看個體 ↗</span></div>
     </a>`;
   }
 }
@@ -4108,7 +4381,7 @@ function renderSaleGrid(snakes, speciesFilter) {
   const activeGroups = groupDocs.map(g => {
     const male = byId.get(String(g.maleId));
     const female = byId.get(String(g.femaleId));
-    if (!male || !female || male.status !== 'sale' || female.status !== 'sale') return null;
+    if (!isPubliclyForSale(male) || !isPubliclyForSale(female)) return null;
     const maleYear = Number(String(male.birth || '').match(/(?:19|20)\d{2}/)?.[0] || 0);
     const femaleYear = Number(String(female.birth || '').match(/(?:19|20)\d{2}/)?.[0] || 0);
     return {
@@ -4130,7 +4403,7 @@ function renderSaleGrid(snakes, speciesFilter) {
 
   // 一組繁殖組算一個待售品項；組內公母不再各自重複出現在待售區。
   let visible = [
-    ...snakes.filter(s => s.status === 'sale' && !groupedIds.has(String(s.id))),
+    ...snakes.filter(s => isPubliclyForSale(s) && !groupedIds.has(String(s.id))),
     ...activeGroups
   ];
 
@@ -4140,7 +4413,7 @@ function renderSaleGrid(snakes, speciesFilter) {
 
   const sexFilter = window._catalogSex || 'all';
   if (sexFilter !== 'all') {
-    visible = visible.filter(s => s.itemType !== 'breeding_group' && (s.sex || 'U') === sexFilter);
+    visible = visible.filter(s => s.itemType !== 'breeding_group' && window.HMIndividualDetail.sexCode(s) === sexFilter);
   }
 
   const search = String(window._catalogSearch || '').trim().toLowerCase();
@@ -4230,7 +4503,7 @@ setInterval(() => {
 async function loadSnakes() {
   try {
     const q = query(collection(db, 'snakes'), orderBy('createdAt', 'asc'));
-    const snap = await getDocs(q);
+    const [snap] = await Promise.all([getDocs(q), loadHomePageSettings()]);
     const rawItems = snap.docs.map(d => ({id:d.id,...d.data()}));
     const snakes = rawItems.filter(x =>
       x.itemType !== 'breeding_group' &&
@@ -4335,7 +4608,6 @@ window.filterBySpecies = function(species, btn) {
 };
 
 loadSnakes();
-loadHomeFeatureImage();
 </script>
 
 
@@ -4408,12 +4680,15 @@ document.addEventListener('keydown', e => {
   function isPublic(s) {
     return !!s && s.publicVisible !== false && s.adminHidden !== true && ['sale','auction','sold'].includes(s.status);
   }
-  function sexText(value) {
-    const raw = plain(value);
-    if (/^(M|Male|男生|公)$/i.test(raw)) return '公 ♂';
-    if (/^(F|Female|女生|母)$/i.test(raw)) return '母 ♀';
-    if (/^(U|Unknown|未知)$/i.test(raw)) return '未知';
-    return '';
+  function sexCode(s) {
+    const raw = plain(s?.sex) || plain(s?.gender);
+    if (/^(M|Male|男生|公)$/i.test(raw)) return 'M';
+    if (/^(F|Female|女生|母)$/i.test(raw)) return 'F';
+    return 'U';
+  }
+  function sexText(s) {
+    const code = sexCode(s);
+    return code === 'M' ? '公 ♂' : code === 'F' ? '母 ♀' : '未知';
   }
   function frozenText(value) {
     const raw = typeof value === 'boolean' ? String(value) : plain(value);
@@ -4441,7 +4716,12 @@ document.addEventListener('keydown', e => {
     const raw=plain(value), digits=raw.replace(/[^0-9]/g,'');
     return raw && digits ? Number(digits) : null;
   }
-  function currentPrice(s) { return priceNumber(s.specialPrice ?? s.price); }
+  function currentPrice(s, partner) {
+    const own = priceNumber(s.specialPrice ?? s.price);
+    if (!partner) return own;
+    const combined = priceNumber(partner.specialPrice ?? partner.price);
+    return own === null || combined === null ? null : own + combined;
+  }
   function priceText(value) { return value === null ? '洽詢價格' : `NT$${value.toLocaleString('en-US')}`; }
   function partnerFor(s, all, groups) {
     if (s.status !== 'sale') return null;
@@ -4458,9 +4738,10 @@ document.addEventListener('keydown', e => {
   }
   function viewData(s, all = [], groups = []) {
     const partner=partnerFor(s,all,groups);
-    const ownPrice=currentPrice(s), partnerPrice=partner ? currentPrice(partner) : null;
+    const pricing=window.hmPublicSalePricing?.(s,partner);
     const ownBase=priceNumber(s.price), partnerBase=partner ? priceNumber(partner.price) : null;
-    const price=partner ? (ownPrice===null || partnerPrice===null ? null : ownPrice+partnerPrice) : ownPrice;
+    const regular=pricing ? pricing.regular : currentPrice(s,partner);
+    const price=pricing ? pricing.current : regular;
     const base=partner ? (ownBase===null || partnerBase===null ? null : ownBase+partnerBase) : ownBase;
     const weight=plain(s.weight);
     const parents=[
@@ -4473,12 +4754,11 @@ document.addEventListener('keydown', e => {
       id:plain(s.id), name:plain(s.nameZh) || plain(s.nameEn) || plain(s.morph) || '個體資訊',
       nameEn:plain(s.nameEn), code:plain(s.code) || '尚未提供',
       species:species[s.species] || '物種尚未提供',
-      sex:sexText(s.sex ?? s.gender),
+      sex:sexText(s),
       birth:birthText(s), weight:/^\d+(?:\.\d+)?$/.test(weight) ? weight+' g' : weight,
       frozen:frozenText(s.frozen), nature:plain(s.nature),
-      genetics:plain(s.gene) || plain(s.nameEn) || plain(s.morph) || '',
-      tags:Array.isArray(s.tags) ? s.tags.map(plain).filter(Boolean) : [],
-      imgUrl:safeImage(s.imgUrl || s.imageUrl), status:s.status, price, base,
+      imgUrl:safeImage(s.imgUrl || s.imageUrl), status:s.status, price, base, regular,
+      holiday:pricing?.holiday === true,
       partner:partner ? {id:plain(partner.id), name:plain(partner.nameZh) || plain(partner.nameEn) || plain(partner.code) || '配對個體',code:plain(partner.code)} : null,
       parents, legacyParents:parents.some(parent=>parent.legacy)
     };
@@ -4487,12 +4767,22 @@ document.addEventListener('keydown', e => {
   function statePage(title, text) {
     root.innerHTML=`<div class="detail-state"><h1 tabindex="-1">${escape(title)}</h1><p>${escape(text)}</p>${backLink()}</div>`;
   }
+  function detailPriceMarkup(v) {
+    const sold=v.status==='sold', auction=v.status==='auction';
+    const reference = v.holiday ? v.regular : v.base;
+    const discount = !sold && !auction && v.price!==null && reference!==null && v.price<reference;
+    const label = sold ? '個體狀態' : auction ? '競標資訊' : v.holiday
+      ? (v.partner ? '節慶特價 · 繁殖組兩隻合計' : '節慶特價')
+      : (v.partner ? '繁殖組合售價 · 兩隻合計' : '個體售價');
+    const price = sold ? '已售出' : auction ? '以競標平台為準' : priceText(v.price);
+    return `<div class="detail-price-label${v.holiday ? ' holiday-price-label' : ''}">${label}</div>
+      <div>${discount ? `<del class="detail-original-price">${priceText(reference)}</del>` : ''}<span class="detail-price${discount ? ' discount' : ''}">${price}</span></div>`;
+  }
   function render(s) {
     const v=viewData(s,window._allSnakes,window._breedingGroupDocs);
     const sold=v.status==='sold', auction=v.status==='auction';
     const facts=[['個體編號',v.code],['性別',v.sex],['出生日期',v.birth],['體重',v.weight],
       ['是否接受冷凍',v.frozen],['個性',v.nature]].filter(([,value])=>value);
-    const discount=v.price!==null && v.base!==null && v.price<v.base;
     root.innerHTML=`
       <div class="detail-toolbar">${backLink()}<button type="button" class="detail-share" data-detail-share><span aria-hidden="true">↗</span> 複製個體連結</button></div>
       <div class="detail-hero">
@@ -4500,16 +4790,14 @@ document.addEventListener('keydown', e => {
           <button type="button" class="detail-photo-button" data-detail-zoom aria-label="放大查看${escape(v.name)}的照片" ${v.imgUrl ? '' : 'disabled'}>
             ${v.imgUrl ? `<img src="${escape(v.imgUrl)}" alt="${escape(v.name)}" decoding="async"><span class="detail-photo-hint">放大照片 ↗</span>` : '<span class="detail-no-photo">照片尚未提供</span>'}
           </button>
-          <figcaption><span>hm.pythons</span><span>${escape(v.code)}</span></figcaption>
+          <figcaption>hm.pythons</figcaption>
         </figure>
         <div class="detail-summary">
           <div class="detail-eyebrow"><span>${escape(v.species)}</span><span class="detail-status ${sold ? 'unavailable' : ''}">${sold ? '已售出' : auction ? '競標個體' : '待售中'}</span>${v.partner ? '<span>繁殖組</span>' : ''}</div>
           <h1 id="detail-title" tabindex="-1">${escape(v.name)}</h1>
           ${v.nameEn ? `<p class="detail-en">${escape(v.nameEn)}</p>` : ''}
-          <div class="detail-code">${escape(v.code)}</div>
           <dl class="detail-facts">${facts.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>
-          <div class="detail-price-label">${sold ? '個體狀態' : auction ? '競標資訊' : v.partner ? '繁殖組合售價 · 兩隻合計' : '個體售價'}</div>
-          <div>${!sold && !auction && discount ? `<del class="detail-original-price">${priceText(v.base)}</del>` : ''}<span class="detail-price ${!sold && !auction && discount ? 'discount' : ''}">${sold ? '已售出' : auction ? '以競標平台為準' : priceText(v.price)}</span></div>
+          <div data-detail-price>${detailPriceMarkup(v)}</div>
           ${v.partner ? `<div class="detail-pair">此個體屬於繁殖組，售價為兩隻合計。<a data-snake-id="${escape(v.partner.id)}" href="${escape(url(v.partner.id))}">查看配對個體：${escape(v.partner.name)} →</a></div>` : ''}
           ${v.weight ? '<p class="detail-price-note">體重為登錄資料，最新狀況可透過 LINE 確認。</p>' : ''}
           <div class="detail-actions"><a class="detail-inquiry" href="https://lin.ee/GhMS0B1" target="_blank" rel="noopener">${sold ? 'LINE 詢問其他個體' : 'LINE 詢問'}</a><button class="detail-copy-inquiry" type="button" data-detail-inquiry>複製詢問內容</button></div>
@@ -4517,11 +4805,6 @@ document.addEventListener('keydown', e => {
           <div id="detail-copy-fallback" class="detail-copy-fallback" hidden></div>
         </div>
       </div>
-      <section class="detail-section" aria-labelledby="detail-genetics-heading">
-        <div class="detail-section-heading"><h2 id="detail-genetics-heading">基因資料</h2><span>GENETICS</span></div>
-        <p class="detail-genetics">${escape(v.genetics || (v.tags.length ? v.tags.join(' · ') : '尚未提供'))}</p>
-        ${v.tags.length ? `<div class="detail-tags">${v.tags.map(t=>`<span>${escape(t)}</span>`).join('')}</div>` : ''}
-      </section>
       ${v.parents.length ? `<section class="detail-section" aria-labelledby="detail-parents-heading">
         <div class="detail-section-heading"><h2 id="detail-parents-heading">親代資訊</h2><span>PARENTAGE</span></div>
         <div class="detail-parents">${v.parents.map(p=>`<article class="detail-parent"><div class="detail-parent-label">${p.label}<span>${p.en}</span></div><p class="detail-parent-name">${escape(p.name)}</p></article>`).join('')}</div>
@@ -4635,7 +4918,11 @@ document.addEventListener('keydown', e => {
   });
   window.addEventListener('popstate',()=>syncRoute({focus:true}));
   window.hmIndividualDataReady=function (options = {}) { failed=!!options.error; ready=!failed; syncRoute({focus:active}); };
-  window.HMIndividualDetail={url,escape,isPublic,birthText,viewData,navigate};
+  window.hmRefreshIndividualPrice = () => {
+    const section = root.querySelector('[data-detail-price]');
+    if (activeSnake && section) section.innerHTML = detailPriceMarkup(viewData(activeSnake,window._allSnakes,window._breedingGroupDocs));
+  };
+  window.HMIndividualDetail={url,escape,isPublic,birthText,viewData,navigate,sexCode,sexText};
   syncRoute();
 })();
 
