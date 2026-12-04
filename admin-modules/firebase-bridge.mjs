@@ -2,7 +2,7 @@ import { IS_PREVIEW } from './environment.mjs';
 let api;
 if (IS_PREVIEW) {
   const { createOfflineSDK, previewFixtures } = await import('./offline-store.mjs');
-  api = createOfflineSDK({ storage: globalThis.localStorage, key: 'hm-admin-preview-sale-v2', fixtures: previewFixtures({ withSaleExample: true }), lock: globalThis.navigator?.locks });
+  api = createOfflineSDK({ storage: globalThis.localStorage, key: 'hm-admin-preview-workspace-v3', fixtures: previewFixtures({ withSaleExample: true, withWorkspaceExamples: true }), lock: globalThis.navigator?.locks });
 } else {
   const modules = await Promise.all([
     import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js'),
