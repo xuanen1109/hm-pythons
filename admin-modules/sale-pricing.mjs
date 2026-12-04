@@ -1,3 +1,4 @@
+import { assertWebsiteState } from './website-projection.mjs';
 // Shared by the catalog status actions and the sales form. Prices are whole TWD.
 export function saleMoney(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -47,12 +48,13 @@ export async function readSaleQuote({ sdk, db, snakeId }) {
 }
 
 // The status and settlement snapshot either both commit, or neither does.
-export async function saveCatalogSale({ sdk, db, snakeId, patch, confirmation = null }) {
+export async function saveCatalogSale({ sdk, db, snakeId, patch, confirmation = null, expectedState }) {
   return sdk.runTransaction(db, async tx => {
     const snakeRef = sdk.doc(db, 'snakes', snakeId);
     const snapshot = await tx.get(snakeRef);
     if (!snapshot.exists()) throw new Error('個體已不存在，請重新載入');
     const snake = snapshot.data();
+    assertWebsiteState(snake, expectedState);
     let salePatch = null;
     let soldPrice = null;
     if (patch.status === 'sold' && snake.status !== 'sold') {
@@ -76,6 +78,7 @@ export async function saveCatalogSale({ sdk, db, snakeId, patch, confirmation = 
       }
     }
     const snakePatch = { ...patch, updatedAt: sdk.serverTimestamp() };
+    if (patch.status && patch.status !== 'ready') snakePatch.publicStatus = patch.status;
     if (soldPrice !== null) Object.assign(snakePatch, { soldPrice, soldPriceCapturedAt: sdk.serverTimestamp() });
     tx.update(snakeRef, snakePatch);
     return { snakePatch, salePatch, soldPrice };
