@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "test": "node --test tests/admin-reliability.test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "preview:admin": "node tools/local-preview.mjs"
   },
   "dependencies": {

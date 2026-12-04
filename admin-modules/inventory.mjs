@@ -1,6 +1,9 @@
 import './catalog.mjs'; // Initialize the shared app and page helpers before inventory.
 import * as inventorySDK from './firebase-bridge.mjs';
 import { createHatchOnce } from './reliability.mjs';
+import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
+import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
+import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
 import { getApp } from "./firebase-bridge.mjs";
@@ -219,7 +222,7 @@ function imSiteProjectionBySaleId(id=''){
 function imSiteStatusInfo(r){
   const s=imSiteProjectionBySaleId(r?._id);
   if(!s || s.publicVisible===false || s.status==='ready') return {label:'🌐 官網：隱藏',visible:false,status:'ready'};
-  const map={sale:'待售',auction:'競標',sold:'售出'};
+  const map={sale:'待售',reserved:'保留中',auction:'競標',sold:'售出'};
   return {label:`🌐 官網：${map[s.status]||'顯示'}`,visible:true,status:s.status||'sale'};
 }
 window.imOpenMasterRecord=(type,id)=>{
@@ -764,6 +767,11 @@ window.imRenderTable = (section) => {
     const st = (document.getElementById('im-f-sales-status')||{}).value||'';
     const ow = (document.getElementById('im-f-sales-owner')||{}).value||'';
     const yr = (document.getElementById('im-f-sales-year')||{}).value||'';
+    const stageFilter = document.getElementById('im-f-sales-stage')?.value || 'all';
+    const countRows = IM.sales.filter(r => archiveMode==='all' || (archiveMode==='archived' ? r.archived===true : r.archived!==true));
+    const stageCounts = Object.fromEntries(SALES_STAGES.map(stage => [stage.key, countRows.filter(r=>salesStage(r,imSiteProjectionBySaleId(r._id)).key===stage.key).length]));
+    const queue = document.getElementById('im-sales-queue');
+    if (queue) queue.innerHTML = [{key:'all',label:'全部案件'}, ...SALES_STAGES.filter(stage=>!['complete','archived'].includes(stage.key)&&(stage.key!=='needs_price'||stageCounts.needs_price>0))].map(stage=>`<button type="button" class="sales-queue-item ${stageFilter===stage.key?'selected':''}" aria-pressed="${stageFilter===stage.key}" onclick="imFilterSalesStage('${stage.key}')"><span>${stage.label}</span><strong>${stage.key==='all'?countRows.length:stageCounts[stage.key]}</strong></button>`).join('');
 
     // 從出生日期萃取年份（支援 20260806、2026/08/06、2026-08-06、2026）；沒有出生日期才退回出貨日
     const extractSalesYear = (value) => {
@@ -779,15 +787,16 @@ window.imRenderTable = (section) => {
       yrSel.innerHTML = '<option value="">全部年份</option>' + years.map(y=>`<option ${y===curYr?'selected':''}>${y}</option>`).join('');
     }
 
-    const STATUS_ORDER = {'出貨中、面交 (已收款)':0,'待售':1,'到貨、結案':2};
+    const displayStatus = r => r.salePriceCapturedAt && r.status==='待售' ? 'sold_pending' : r.status;
+    const STATUS_ORDER = {'出貨中、面交 (已收款)':0,sold_pending:1,'待售':2,'到貨、結案':3};
     const OWNER_ORDER_S = {'有剛':0,'宣恩':1,'Neil':2};
     const rows = IM.sales.filter(r => {
-      const txt = ((r.saleId||'')+r.gene+r.owner+(r.buyer||'')+'').toLowerCase();
+      const txt = [r.saleId,r.nameZh,r.gene,r.owner,r.buyer].filter(Boolean).join(' ').toLowerCase();
       const rowYear = getSalesRowYear(r);
       const archiveOk=archiveMode==='all' || (archiveMode==='archived'?r.archived===true:r.archived!==true);
-      return archiveOk&&(!q||txt.includes(q))&&(!st||r.status===st)&&(!ow||r.owner===ow)&&(!yr||rowYear===yr);
+      return archiveOk&&(!q||txt.includes(q))&&(!st||displayStatus(r)===st)&&(!ow||r.owner===ow)&&(!yr||rowYear===yr)&&(stageFilter==='all'||salesStage(r,imSiteProjectionBySaleId(r._id)).key===stageFilter);
     }).sort((a,b) => {
-      const sd = (STATUS_ORDER[a.status]??1) - (STATUS_ORDER[b.status]??1);
+      const sd = (STATUS_ORDER[displayStatus(a)]??1) - (STATUS_ORDER[displayStatus(b)]??1);
       if (sd !== 0) return sd;
       return (OWNER_ORDER_S[a.owner]??9) - (OWNER_ORDER_S[b.owner]??9);
     });
@@ -795,7 +804,7 @@ window.imRenderTable = (section) => {
     const total = rows.reduce((s,r)=>s+(r.price||0),0);
     const profit = rows.reduce((s,r)=>s+(r.price||0)-(r.cost||0),0);
     const funds = rows.reduce((s,r)=>s+(r.fund||0),0);
-    const avail = rows.filter(r=>r.status==='待售').length;
+    const avail = rows.filter(r=>displayStatus(r)==='待售').length;
     const salesFundStats = imFundSalesStats();
     document.getElementById('im-sales-kpi').innerHTML = [
       {l:'篩選總售額', v:fmtMoney(total)},
@@ -807,29 +816,21 @@ window.imRenderTable = (section) => {
     if(salesFundSummary) salesFundSummary.innerHTML=imFundOwnerSummaryHtml();
 
     document.getElementById('im-table-sales').innerHTML = `<thead><tr>
-      <th style="width:38px"><input type="checkbox" title="全選目前列表個體" onchange="imPurchaseCertSelectVisible(this.checked)"></th><th>所有人</th><th>產品編號</th><th>基因</th><th>性別</th><th>個性</th><th>售價</th><th>公基金</th><th>狀態</th><th>繳納</th><th>買家</th><th>出貨日</th><th>操作</th>
-    </tr></thead><tbody>${rows.map(r=>`<tr>
-      <td data-label="勾選" style="text-align:center"><input type="checkbox" ${window._purchaseCertSelected?.has(r._id)?'checked':''} onchange="imPurchaseCertToggle('${r._id}',this.checked)" title="勾選個體，可開購買證明或建立寄賣單"></td>
-      <td data-label="所有人">${ownerSpan(r.owner)}</td>
-      <td data-label="產品編號" style="font-size:10px;color:var(--muted);white-space:nowrap">${r.saleId||''}</td>
-      <td data-label="基因" style="font-size:11px;max-width:200px">${r.gene||''}</td>
-      <td data-label="性別">${sexSpan(r)}</td>
-      <td data-label="個性" style="font-size:11px;color:var(--copper)">${r.nature||'—'}</td>
-      <td data-label="售價" style="color:var(--copper);font-weight:600">${fmtMoney(r.price)}</td>
-      <td data-label="公基金" style="color:var(--muted)">${r.fund?fmtMoney(r.fund):'—'}</td>
-      <td data-label="狀態">${saleStatusSpan(r.status)}</td>
-      <td data-label="繳納" style="white-space:nowrap">${fundPaidSpan(r)}${r.status==='到貨、結案' && (Number(r.fund)||0)>0 ? `<button class="action-btn" style="display:block;margin-top:4px;padding:3px 6px;font-size:9px" onclick="imToggleFundPaid('${r._id}')">切換</button>` : ''}</td>
-      <td data-label="買家" style="font-size:11px">${r.buyer||'—'}</td>
-      <td data-label="出貨日" style="font-size:11px;color:var(--muted)">${r.ship||'—'}</td>
-      <td data-label="操作" style="white-space:nowrap">
-        <button class="action-btn" onclick="imOpenForm('sales','${r._id}')">${r.archived===true?'查看／更正':'編輯'}</button>
-        ${r.archived===true?`<button class="action-btn" onclick="imRestoreArchivedSale('${r._id}')">↩ 還原案件</button>`:''}
-        <button class="action-btn danger" onclick="imConfirmDeleteSale('${r._id}')" title="永久刪除銷售紀錄，並同步移除所有個體鏡像">永久刪除</button>
-        ${r.archived===true?'':`<button class="action-btn" style="color:#2a6b3a;border-color:rgba(42,107,58,0.3)" onclick="imPushToSite('${r._id}')" title="官網只管理顯示狀態，個體資料會自動同步">${imSiteStatusInfo(r).label}</button>`}
-        <button class="action-btn" style="color:#8b4ab5;border-color:rgba(139,74,181,0.3)" onclick="imOpenPhotoLabel('${r._id}')" title="生成標籤圖">🎨 標籤圖</button>
-        <button class="action-btn" style="color:#7a4a18;border-color:rgba(181,115,58,0.35)" onclick="imPrintPurchaseCertificates(['${r._id}'])" title="列印購買證明">🧾 證明</button>
-      </td>
-    </tr>`).join('')||'<tr><td colspan="13" style="text-align:center;padding:24px;color:var(--muted)">沒有資料</td></tr>'}</tbody>`;
+      <th style="width:38px"><input type="checkbox" title="全選目前列表個體" ${rows.length && rows.every(r=>window._purchaseCertSelected?.has(r._id))?'checked':''} onchange="imPurchaseCertSelectVisible(this.checked)"></th><th>個體</th><th>金額</th><th>案件狀態</th><th>買家／交付</th><th>下一步</th>
+    </tr></thead><tbody>${rows.map(r=>{
+      const stage = salesStage(r,imSiteProjectionBySaleId(r._id));
+      const arg = esc(JSON.stringify(r._id));
+      return `<tr class="sales-workspace-row">
+        <td data-label="勾選"><input type="checkbox" ${window._purchaseCertSelected?.has(r._id)?'checked':''} onchange="imPurchaseCertToggle(${arg},this.checked)" title="勾選個體，可開購買證明或建立寄賣單"></td>
+        <td data-label="個體"><button class="sales-case-link" onclick="imOpenSaleCase(${arg},this)">${esc(r.nameZh||r.gene||'未命名個體')}</button><span class="sales-secondary">${esc(r.saleId||'未填編號')} · ${esc(r.owner||'')} ${normalizeSnakeSex(r)==='M'?'♂':normalizeSnakeSex(r)==='F'?'♀':''}</span></td>
+        <td data-label="金額"><strong class="sales-price">${fmtMoney(r.price)}</strong><span class="sales-secondary">${r.salePriceCapturedAt||['出貨中、面交 (已收款)','到貨、結案'].includes(r.status)?'成交價':'原訂售價'}</span></td>
+        <td data-label="案件狀態"><span class="sales-stage ${stage.tone}">${stage.label}</span></td>
+        <td data-label="買家／交付">${esc(r.buyer||'尚未填寫')}<span class="sales-secondary">${r.ship?'出貨 '+esc(r.ship):'未登記出貨'}</span></td>
+        <td data-label="下一步"><div class="sales-row-actions"><button class="sales-next-btn" onclick="imSaleNextAction(${arg})">${stage.action}</button><button class="action-btn" onclick="imOpenSaleCase(${arg},this)">明細</button></div></td>
+      </tr>`;
+    }).join('')||'<tr><td colspan="6" class="sales-empty">這個分類沒有案件，可切換上方分類或調整搜尋條件。</td></tr>'}</tbody>`;
+    const selectAll = document.querySelector('#im-table-sales thead input[type=checkbox]');
+    if(selectAll) selectAll.indeterminate = rows.some(r=>window._purchaseCertSelected?.has(r._id)) && !selectAll.checked;
   }
   else if (section === 'breeding') {
     const q = (document.getElementById('im-q-breeding')||{}).value?.toLowerCase()||'';
@@ -2228,7 +2229,7 @@ window.imOpenForm = async (section, id) => {
       <div class="form-group im-form-full"><label class="form-label">基因/品系 *</label><input class="form-input" id="im-f-gene" value="${esc(r.gene||'')}" ${dcRO}></div>
       <div class="form-group im-form-full"><label class="form-label">中文名稱 <span style="font-size:10px;color:var(--muted)">（由待售個體同步）</span></label><input class="form-input" id="im-f-nameZh" value="${esc(r.nameZh||saleMaster?.nameZh||'')}" readonly style="background:#f2f0ec;color:#80766d" placeholder="請到待售個體 → 編輯 填寫"></div>
       <div class="form-group"><label class="form-label">進貨成本 (NT$)</label><input class="form-input" id="im-f-cost" type="number" value="${r.cost||0}" oninput="imAutoFund()"></div>
-      <div class="form-group"><label class="form-label">售價 (NT$) *</label><input class="form-input" id="im-f-price" type="number" value="${r.price||''}" oninput="imAutoFund()"></div>
+      <div class="form-group"><label class="form-label" for="im-f-price">${r.salePriceCapturedAt?'成交價':'售價'} (NT$) *</label><input class="form-input" id="im-f-price" type="number" min="0" step="1" value="${r.price??''}" oninput="imAutoFund()">${r.salePriceCapturedAt?`<div style="font-size:11px;color:var(--muted);margin-top:5px">已保存成交價，結案沿用此金額。原訂價：${r.saleListPrice===null?'未設定':fmtMoney(r.saleListPrice)}</div>`:''}</div>
       <div class="form-group"><label class="form-label">公基金10% (NT$)</label><input class="form-input" id="im-f-fund" type="number" value="${r.fund||0}"></div>
       <div class="form-group"><label class="form-label">公基金繳納狀態</label><select class="form-select" id="im-f-fund-paid"><option value="unpaid" ${r.fundPaid===true?'':'selected'}>未繳納</option><option value="paid" ${r.fundPaid===true?'selected':''}>已繳納</option></select></div>
       <div class="form-group"><label class="form-label">交付狀態</label><select class="form-select" id="im-f-delivery" onchange="imAutoFundDelivery()">${['','免交付','未交付','已交付'].map(x=>`<option ${(r.delivery||'')==x?'selected':''}>${x}</option>`).join('')}</select></div>
@@ -2362,6 +2363,7 @@ window.imOpenForm = async (section, id) => {
   }
 
   document.getElementById('im-modal-body').innerHTML = html;
+  if (section === 'sales') organizeSalesForm(document.getElementById('im-modal-body'), isNew);
   document.getElementById('im-modal-overlay').classList.add('show');
   if (section === 'breeding') setTimeout(()=>{ imBreedOwnerMode(true); imUpdateBreedStats(); }, 0);
 
@@ -2423,15 +2425,7 @@ window.imCalcSplit = () => {
 };
 
 function calcFund(price, cost, delivery) {
-  if (delivery === '免交付') return 0;
-  const profit = price - cost;
-  if (cost > 0) {
-    // 進貨：只算利潤的 10%，利潤 ≤ 0 則公基金為 0
-    return profit > 0 ? Math.round(profit * 0.1) : 0;
-  } else {
-    // 自繁（成本 = 0）：售價 × 10%
-    return Math.round(price * 0.1);
-  }
+  return saleFund(price, cost, delivery);
 }
 window.imAutoFund = () => {
   const p = parseFloat(document.getElementById('im-f-price').value)||0;
@@ -2486,7 +2480,8 @@ window.imSave = async (section, id) => {
     const gene = g('im-f-gene').value.trim();
     if (!gene) { window.showToast('❌ 請填寫基因/品系'); return; }
     const delivery = g('im-f-delivery').value;
-    const price = parseInt(g('im-f-price').value)||0;
+    const price = saleMoney(g('im-f-price').value);
+    if (price === null) { window.showToast('❌ 請填寫有效售價（整數元，可填0）'); return; }
     const cost = parseInt(g('im-f-cost').value)||0;
     data = { owner:g('im-f-owner').value, saleId:g('im-f-saleId').value,
       species:g('im-f-species').value, gene, nameZh:g('im-f-nameZh')?.value.trim()||'', sex:g('im-f-sex').value,
@@ -2529,7 +2524,8 @@ window.imSave = async (section, id) => {
       delete data.frozen;
     }
     if (id) {
-      await updateDoc(doc(db2, col, id), data);
+      if (section === 'sales') data = await saveSalesEdit({ sdk: inventorySDK, db: db2, id, data, expectedPrice: saleMoney(g('im-f-price').defaultValue) });
+      else await updateDoc(doc(db2, col, id), data);
     } else {
       const ref = await addDoc(collection(db2, col), {...data, createdAt: serverTimestamp()});
       savedId=ref.id;
@@ -3300,7 +3296,7 @@ async function imDcSyncSalesFromMaster(master){
   return count;
 }
 function imPublicBasePrice(r){
-  const n=Number(r?.price)||0;
+  const n=Number(r?.saleListPrice ?? r?.price)||0;
   return n>0?`NT$${n.toLocaleString('en-US')}`:'洽詢';
 }
 async function imWebsiteDocsForSale(id){
@@ -3333,6 +3329,7 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
     nameZh, nameEn:(r.gene||'')+sexEn,
     tags:(r.gene||'').split(' ').filter(t=>t.length>1&&t.length<30),
     price:basePrice, specialPrice:special,
+    ...(r.salePriceCapturedAt ? { soldPrice: r.price } : {}),
     status:(publicStatus==='ready'||!visible)?'ready':publicStatus, publicVisible:publicStatus==='ready'?false:!!visible, publicStatus,
     auctionUrl:settings.auctionUrl!==undefined?settings.auctionUrl:(existing.auctionUrl||''),
     auctionEnd:settings.auctionEnd!==undefined?settings.auctionEnd:(existing.auctionEnd||''),
@@ -3356,7 +3353,10 @@ async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings=
   if(docs.length){
     const main=docs[0];
     const payload=imBuildWebsiteProjection(r,main,settings);
-    await updateDoc(doc(db2,COL.site,main._id),payload);
+    if (settings.status === 'sold' && main.status !== 'sold') {
+      const saved = await window.saveCatalogChange(main._id, payload);
+      if (!saved) throw new Error('已取消成交確認，狀態未變更');
+    } else await updateDoc(doc(db2,COL.site,main._id),payload);
     // 若舊流程曾重複推送，額外鏡像一律隱藏，避免前台重複顯示。
     for(const extra of docs.slice(1)){
       await updateDoc(doc(db2,COL.site,extra._id),{status:'ready',publicVisible:false,updatedAt:serverTimestamp()});
@@ -3364,6 +3364,7 @@ async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings=
     return main._id;
   }
   const stableId=`im_sale_${String(r._id).replace(/[^0-9A-Za-z_-]/g,'_')}`;
+  if (settings.status === 'sold') throw new Error('請先儲存官網個體，再確認成交價並切換已售出');
   const payload=imBuildWebsiteProjection(r,{},settings);
   await setDoc(doc(db2,COL.site,stableId),{...payload,createdAt:serverTimestamp()},{merge:true});
   return stableId;
@@ -3404,7 +3405,7 @@ window.imPushToSite = async (id) => {
       🔒 <b style="color:var(--brown)">${esc(r.gene||'')}</b> 的編號、基因、公母、出生、親代、體重與售價會從資料中心／銷售紀錄自動同步。這裡只控制公開狀態與展示設定。
     </div>
     <div class="im-form-grid">
-      <div class="form-group"><label class="form-label">公開狀態</label><select class="form-select" id="push-status" onchange="imPushStatusChanged()"><option value="ready" ${pstatus==='ready'?'selected':''}>⏳ 準備上架</option><option value="sale" ${pstatus==='sale'?'selected':''}>待售中</option><option value="auction" ${pstatus==='auction'?'selected':''}>競標中</option><option value="sold" ${pstatus==='sold'?'selected':''}>已售出</option></select><div style="font-size:9px;color:var(--muted);margin-top:5px">準備上架＝先存資料、不公開顯示。</div></div>
+      <div class="form-group"><label class="form-label">公開狀態</label><select class="form-select" id="push-status" onchange="imPushStatusChanged()"><option value="ready" ${pstatus==='ready'?'selected':''}>⏳ 準備上架</option><option value="sale" ${pstatus==='sale'?'selected':''}>待售中</option><option value="reserved" ${pstatus==='reserved'?'selected':''}>保留中</option><option value="auction" ${pstatus==='auction'?'selected':''}>競標中</option><option value="sold" ${pstatus==='sold'?'selected':''}>已售出</option></select><div style="font-size:9px;color:var(--muted);margin-top:5px">準備上架＝先存資料、不公開顯示。</div></div>
       <div class="form-group"><label class="form-label">官網顯示</label><select class="form-select" id="push-visible" ${pstatus==='ready'?'disabled':''}><option value="hidden" ${(pstatus==='ready'||!visible)?'selected':''}>🔒 隱藏</option><option value="visible" ${(pstatus!=='ready'&&visible)?'selected':''}>🟢 顯示</option></select></div>
       <div class="form-group"><label class="form-label">同步售價</label><input class="form-input" value="${esc(imPublicBasePrice(r))}" readonly style="background:#f2f0ec;color:#80766d"></div>
       <div class="form-group"><label class="form-label">特價（展示專用）</label><input class="form-input" id="push-special-price" value="${esc(special)}" placeholder="例如 NT$1,800"></div>
@@ -5947,3 +5948,87 @@ function ssRenderField(label, value, fieldId, multiline) {
     </div>
   `;
 }
+
+
+// Sales workspace: viewing a case never writes to its record.
+window.imFilterSalesStage = key => {
+  if (key !== 'all' && !SALES_STAGES.some(stage=>stage.key===key)) return;
+  document.getElementById('im-f-sales-stage').value = key;
+  document.getElementById('im-f-sales-status').value = '';
+  imRenderTable('sales');
+};
+let saleCaseReturnFocus = null;
+window.imCloseSaleCase = (restoreFocus = true) => {
+  document.getElementById('im-sale-case-overlay').hidden = true;
+  if (restoreFocus && saleCaseReturnFocus?.isConnected) saleCaseReturnFocus.focus();
+};
+window.imOpenSaleCase = async (id, trigger = null) => {
+  await imLoadSalesFast(false);
+  const r = IM.sales.find(row=>row._id===id); if (!r) return;
+  const site = imSiteProjectionBySaleId(id);
+  const stage = salesStage(r, site);
+  const arg = esc(JSON.stringify(id));
+  const detail = (label, value) => `<div><dt>${label}</dt><dd>${esc(value||'未填寫')}</dd></div>`;
+  const price = Number(r.price)||0, cost = Number(r.cost)||0;
+  const name = r.nameZh||r.gene||'未命名個體';
+  document.getElementById('im-sale-case-title').textContent = name;
+  document.getElementById('im-sale-case-body').innerHTML = `
+    <div class="sales-case-identity"><span>${esc(r.saleId||'未填編號')}</span><span class="sales-stage ${stage.tone}">${stage.label}</span></div>
+    <section class="sales-case-section sales-case-next"><span class="sales-eyebrow">下一步</span><h3>${stage.action}</h3><p>${stage.key==='awaiting_payment'?'成交價已保存，請確認收款後再登記。':stage.key==='reserved'?'保留不等於已付款；確認售出時再保存成交價。':stage.key==='needs_price'?'官網已標示售出，請核對當時實收金額，完成成交資料。':'確認資料後再儲存，查看案件不會改變狀態。'}</p><button class="sales-next-btn" onclick="imSaleNextAction(${arg})">${stage.action}</button></section>
+    <section class="sales-case-section"><h3>金額摘要</h3><dl class="sales-case-facts">${detail(r.salePriceCapturedAt||r.status!=='待售'?'成交價':'售價',fmtMoney(price))}${detail('原訂價',fmtMoney(r.saleListPrice??r.price))}${detail('進貨成本',fmtMoney(cost))}${detail('毛利',fmtMoney(price-cost))}${detail('公基金',fmtMoney(r.fund))}${detail('公基金繳納',Number(r.fund)>0?(r.fundPaid?'已繳納':'未繳納'):'免繳')}</dl></section>
+    <section class="sales-case-section"><h3>買家與交付</h3><dl class="sales-case-facts">${detail('買家',r.buyer)}${detail('銷售管道',r.channel)}${detail('購買日期',r.purchaseDate)}${detail('出貨日期',r.ship)}${detail('交付狀態',r.delivery)}${detail('成交確認',r.salePriceCapturedAt?imArchiveDateText(r.salePriceCapturedAt):'尚未確認')}</dl></section>
+    <section class="sales-case-section"><h3>個體資料</h3><dl class="sales-case-facts">${detail('所有人',r.owner)}${detail('物種',r.species)}${detail('基因／品系',r.gene)}${detail('性別',normalizeSnakeSex(r)==='M'?'公':normalizeSnakeSex(r)==='F'?'母':'未知')}${detail('出生日期',r.birth)}${detail('個性',r.nature)}${detail('接受冷凍',r.frozen)}${detail('體重',r.weight?String(r.weight)+' g':'未填寫')}</dl></section>
+    <div class="sales-case-edit"><button class="sales-next-btn" onclick="imSaleCaseAction('edit',${arg})">編輯交易資料</button></div>
+    <details class="sales-case-tools"><summary>其他工具與案件管理</summary><div class="sales-case-tool-grid">
+      ${r.archived?'':`<button class="action-btn" onclick="imSaleCaseAction('site',${arg})">${imSiteStatusInfo(r).label}</button>`}
+      <button class="action-btn" onclick="imSaleCaseAction('label',${arg})">生成標籤圖</button><button class="action-btn" onclick="imSaleCaseAction('certificate',${arg})">購買證明</button>
+      ${r.archived?`<button class="action-btn" onclick="imSaleCaseAction('restore',${arg})">還原案件</button>`:''}
+      <button class="action-btn danger" onclick="imSaleCaseAction('delete',${arg})">永久刪除案件</button>
+    </div></details>`;
+  saleCaseReturnFocus = trigger || document.activeElement;
+  document.getElementById('im-sale-case-overlay').hidden = false;
+  document.getElementById('im-sale-case-close').focus();
+};
+window.imSaleCaseAction = async (action, id) => {
+  if (!IM.sales.some(row=>row._id===id)) return;
+  imCloseSaleCase(false);
+  if (action==='edit') await imOpenForm('sales',id);
+  else if (action==='site') await imPushToSite(id);
+  else if (action==='label') await imOpenPhotoLabel(id);
+  else if (action==='certificate') imPrintPurchaseCertificates([id]);
+  else if (action==='restore') await imRestoreArchivedSale(id);
+  else if (action==='delete') imConfirmDeleteSale(id);
+};
+window.imSaleNextAction = async id => {
+  await imLoadSalesFast(false);
+  const r=IM.sales.find(row=>row._id===id); if(!r)return;
+  const site=imSiteProjectionBySaleId(id), stage=salesStage(r,site);
+  imCloseSaleCase(false);
+  if (['complete','archived'].includes(stage.key)) { await imOpenSaleCase(id); return; }
+  if (stage.key==='reserved' && site?._id) {
+    try {
+      const saved=await window.saveCatalogChange(site._id,{status:'sold',publicStatus:'sold',publicVisible:site.publicVisible!==false});
+      if(saved){await imLoadSalesFast(true);imRenderTable('sales');window.showToast('✅ 成交價已保存，下一步可登記收款');}
+    } catch(error){window.showToast('❌ 未變更案件：'+error.message);}
+    return;
+  }
+  if(stage.key==='sale' && site?._id){openStatusModal(site._id,site.nameZh||r.gene,site.status);return;}
+  await imOpenForm('sales',id);
+  const next=nextSalesEdit(stage.key);
+  if(next.status)document.getElementById('im-f-status').value=next.status;
+  if(next.fundPaid)document.getElementById('im-f-fund-paid').value=next.fundPaid;
+  const notice=document.createElement('p');notice.className='sales-edit-notice';
+  notice.textContent=stage.key==='awaiting_payment'?'請確認已收款，再按儲存完成登記。':stage.key==='fund_due'?'請確認公基金已繳納，再按儲存完成登記。':'資料確認後按儲存，才會更新案件。';
+  document.getElementById('im-modal-body').querySelector('.im-modal-title').after(notice);
+  const target=document.getElementById(next.focus);
+  if(target){const group=target.closest('details');if(group)group.open=true;target.focus();}
+};
+document.getElementById('im-sale-case-overlay').addEventListener('keydown',event=>{
+  if(event.key==='Escape'){event.preventDefault();imCloseSaleCase();return;}
+  if(event.key!=='Tab')return;
+  const items=[...event.currentTarget.querySelectorAll('button,summary,a[href],input,select')].filter(el=>!el.disabled&&el.getClientRects().length);
+  const first=items[0],last=items.at(-1);
+  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+});
+setupAdminWorkspace();
