@@ -2,6 +2,7 @@ import './catalog.mjs'; // Initialize the shared app and page helpers before inv
 import * as inventorySDK from './firebase-bridge.mjs';
 import { createHatchOnce } from './reliability.mjs';
 import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
+import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
@@ -3300,8 +3301,6 @@ function imPublicBasePrice(r){
   return n>0?`NT$${n.toLocaleString('en-US')}`:'洽詢';
 }
 async function imWebsiteDocsForSale(id){
-  const cached=(IM.siteSnakes||[]).filter(s=>String(s.imSaleId||'')===String(id));
-  if(cached.length)return cached;
   const snap=await getDocs(query(collection(db2,COL.site),where('imSaleId','==',id)));
   return snap.docs.map(d=>({_id:d.id,...d.data()}));
 }
@@ -3312,7 +3311,7 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
   let special=settings.specialPrice!==undefined?settings.specialPrice:(existing.specialPrice||basePrice);
   if(!existing.specialPrice || existing.specialPrice===oldBase) special=basePrice;
   const visible=settings.visible!==undefined?settings.visible:(existing.publicVisible!==false&&existing.status!=='ready'&&!!existing.status);
-  const publicStatus=settings.status||existing.publicStatus||existing.status||'ready';
+  const publicStatus=settings.status||(existing.status==='ready'?existing.publicStatus:existing.status)||'ready';
   const sex=normalizeSnakeSex(r);
   const sexEn={ M:' Male', F:' Female', U:'' }[sex];
   const sexSuffixZh={ M:'（公）', F:'（母）', U:'' };
@@ -3341,7 +3340,7 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
     fromIM:true, dataCenterManaged:true, imSaleId:r._id, updatedAt:serverTimestamp()
   };
 }
-async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings={}}={}){
+async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings={},expectedState}={}){
   if(!r?._id)return null;
   const docs=await imWebsiteDocsForSale(r._id);
   // 使用者若從「所有個體」永久刪除鏡像，就不要在銷售儲存／批次同步時自動重建。
@@ -3352,21 +3351,22 @@ async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings=
   if(!docs.length&&!createIfMissing)return null;
   if(docs.length){
     const main=docs[0];
-    const payload=imBuildWebsiteProjection(r,main,settings);
     if (settings.status === 'sold' && main.status !== 'sold') {
-      const saved = await window.saveCatalogChange(main._id, payload);
+      const latestSale=await getDoc(doc(db2,COL.sales,r._id));
+      if(!latestSale.exists())throw new Error('銷售紀錄已不存在，未同步官網');
+      const payload=imBuildWebsiteProjection({...r,...latestSale.data()},main,settings);
+      const saved = await window.saveCatalogChange(main._id, payload, expectedState);
       if (!saved) throw new Error('已取消成交確認，狀態未變更');
-    } else await updateDoc(doc(db2,COL.site,main._id),payload);
+    } else await syncWebsiteProjection({sdk:inventorySDK,db:db2,snakeId:main._id,saleId:r._id,source:r,buildProjection:imBuildWebsiteProjection,settings,expectedState});
     // 若舊流程曾重複推送，額外鏡像一律隱藏，避免前台重複顯示。
     for(const extra of docs.slice(1)){
-      await updateDoc(doc(db2,COL.site,extra._id),{status:'ready',publicVisible:false,updatedAt:serverTimestamp()});
+      await updateDoc(doc(db2,COL.site,extra._id),{publicVisible:false,updatedAt:serverTimestamp()});
     }
     return main._id;
   }
   const stableId=`im_sale_${String(r._id).replace(/[^0-9A-Za-z_-]/g,'_')}`;
   if (settings.status === 'sold') throw new Error('請先儲存官網個體，再確認成交價並切換已售出');
-  const payload=imBuildWebsiteProjection(r,{},settings);
-  await setDoc(doc(db2,COL.site,stableId),{...payload,createdAt:serverTimestamp()},{merge:true});
+  await syncWebsiteProjection({sdk:inventorySDK,db:db2,snakeId:stableId,saleId:r._id,source:r,buildProjection:imBuildWebsiteProjection,settings,expectedState,createIfMissing:true});
   return stableId;
 }
 window.imSyncAllWebsiteMirrors=async()=>{
@@ -3391,13 +3391,15 @@ const SPECIES_MAP_PUSH = {
   '王蛇':'king_snake', '豹紋守宮':'leopard_gecko'
 };
 
+let pushExpectedState;
 window.imPushToSite = async (id) => {
   const r=IM.sales.find(x=>x._id===id);
   if(!r)return;
   const docs=await imWebsiteDocsForSale(id);
   const existing=docs[0]||{};
+  pushExpectedState=websiteStateToken(docs[0]);
   const visible=!!(existing._id && existing.publicVisible!==false && existing.status!=='ready');
-  const pstatus=existing.publicStatus||existing.status||'ready';
+  const pstatus=(existing.status==='ready'?existing.publicStatus:existing.status)||'ready';
   const special=existing.specialPrice||imPublicBasePrice(r);
   document.getElementById('im-modal-body').innerHTML=`
     <div class="im-modal-title">🌐 官網顯示設定</div>
@@ -3447,7 +3449,7 @@ window.imDoPush = async (id) => {
       await updateDoc(doc(db2,COL.sales,id),{siteSuppressed:false,updatedAt:serverTimestamp()});
       r.siteSuppressed=false;
     }
-    await imSyncWebsiteProjectionForSale(r,{createIfMissing:true,settings:{...settings,forceRestore:true}});
+    await imSyncWebsiteProjectionForSale(r,{createIfMissing:true,settings:{...settings,forceRestore:true},expectedState:pushExpectedState});
     if(typeof loadSnakes==='function')await loadSnakes(true);
     await imLoadSalesFast(true);
     imRenderTable('sales');

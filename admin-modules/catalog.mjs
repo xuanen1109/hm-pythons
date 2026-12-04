@@ -2,6 +2,7 @@ import * as reliabilitySDK from './firebase-bridge.mjs';
 import { IS_PREVIEW } from './environment.mjs';
 import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings } from './reliability.mjs';
 import { readSaleQuote, saveCatalogSale, saleMoney } from './sale-pricing.mjs';
+import { websiteStateToken } from './website-projection.mjs';
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, orderBy, runTransaction, serverTimestamp } from "./firebase-bridge.mjs";
@@ -45,6 +46,7 @@ let currentFilter = 'all';
 const labelPrintIds = new Set();
 const consignmentSnakeIds = new Set();
 let editingId = null;
+let statusExpectedState;
 let newStatus = null;
 let currentTags = [];
 
@@ -1551,6 +1553,7 @@ window.submitSnake = async () => {
 // Status modal
 window.openStatusModal = (id, name, status) => {
   editingId = id; newStatus = status;
+  statusExpectedState = websiteStateToken(allSnakes.find(s => s.id === id));
   document.getElementById('modal-snake-name').textContent = name;
   document.querySelectorAll('.modal-option').forEach(btn => {
     btn.classList.remove('selected');
@@ -1616,10 +1619,17 @@ async function confirmCatalogSale(id, patch) {
   });
 }
 
-window.saveCatalogChange = async (id, patch) => {
+window.saveCatalogChange = async (id, patch, expectedState = websiteStateToken(allSnakes.find(s => s.id === id))) => {
   const confirmation = patch.status === 'sold' ? await confirmCatalogSale(id, patch) : null;
   if (confirmation === false) return false;
-  const result = await saveCatalogSale({ sdk: reliabilitySDK, db, snakeId: id, patch, confirmation });
+  let result;
+  try {
+    result = await saveCatalogSale({ sdk: reliabilitySDK, db, snakeId: id, patch, confirmation, expectedState });
+  } catch (error) {
+    // Reopening after a conflict must show fresh data, not the same stale cache.
+    try { await loadSnakes(true); } catch (refreshError) { console.warn('[snakes] conflict refresh failed', refreshError); }
+    throw error;
+  }
   snakeLocalPatch(id, { ...result.snakePatch, updatedAt: new Date() });
   return result;
 };
@@ -1629,7 +1639,7 @@ window.saveStatus = async () => {
   if (!editingId || !newStatus || statusSaving) return;
   statusSaving = true;
   try {
-    const result = await window.saveCatalogChange(editingId, { status: newStatus, publicStatus: newStatus, publicVisible: newStatus !== 'ready' });
+    const result = await window.saveCatalogChange(editingId, { status: newStatus, publicStatus: newStatus, publicVisible: newStatus !== 'ready' }, statusExpectedState);
     if (!result) return;
     closeModal();
     showToast(result.soldPrice !== null ? '✅ 已售出，成交價已保存' : '✅ 狀態已更新，畫面已同步');
@@ -1684,6 +1694,7 @@ window.toggleSotaBreedingGroup = async (groupId, checked) => {
 window.closeModal = () => { document.getElementById('modal-overlay').classList.remove('show'); };
 
   let editingSnakeId = null;
+  let editExpectedState;
   let editingSnakeManaged = false;
   let editingSnakeSaleId = '';
   let editingSnakeCode = '';
@@ -1783,6 +1794,7 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
     const snake = allSnakes.find(s => s.id === id);
     if (!snake) return;
     editingSnakeId = id;
+    editExpectedState = websiteStateToken(snake);
     editingSnakeManaged = snake.fromIM === true || snake.dataCenterManaged === true;
     editingSnakeSaleId = snake.imSaleId || (typeof window.imGetSaleDocIdForSnake === 'function' ? window.imGetSaleDocIdForSnake(snake) : '');
     editingSnakeCode = snake.code || '';
@@ -1935,7 +1947,7 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
       if (exclusionInput.checked !== exclusionInput.defaultChecked) {
         updatePayload.autoMarkdownExcluded = exclusionInput.checked;
       }
-      const saved = await window.saveCatalogChange(editingSnakeId, updatePayload);
+      const saved = await window.saveCatalogChange(editingSnakeId, updatePayload, editExpectedState);
       if (!saved) return;
       if (editingSnakeManaged && typeof window.imSyncEditableSnakeFields === 'function') {
         await window.imSyncEditableSnakeFields({
