@@ -1132,8 +1132,8 @@ function buildSaleExportEntries() {
       year: Math.max(maleYear || 0, femaleYear || 0) || null,
       sortName: `${getGene(male)} ${getGene(female)}`,
       priceNumber: currentTotal ?? total,
-      pricedLine: `繁殖組｜${maleYear ? maleYear + ' ' : ''}${getGene(male)}（公） × ${femaleYear ? femaleYear + ' ' : ''}${getGene(female)}（母）｜${groupPriceText}`,
-      noPriceLine: `繁殖組｜${maleYear ? maleYear + ' ' : ''}${getGene(male)}（公） × ${femaleYear ? femaleYear + ' ' : ''}${getGene(female)}（母）`
+      pricedLine: `${maleYear ? maleYear + ' ' : ''}${getGene(male)}（公） × ${femaleYear ? femaleYear + ' ' : ''}${getGene(female)}（母）\n${groupPriceText}`,
+      noPriceLine: `${maleYear ? maleYear + ' ' : ''}${getGene(male)}（公） × ${femaleYear ? femaleYear + ' ' : ''}${getGene(female)}（母）`
     };
   }).filter(Boolean);
 
@@ -1153,8 +1153,8 @@ function buildSaleExportEntries() {
         species: getSpecies(s),
         year,
         sortName: getGene(s),
-        pricedLine: `${year ? year + ' ' : ''}${getGene(s)}｜${getSex(s)}｜${priceText}`,
-        noPriceLine: `${year ? year + ' ' : ''}${getGene(s)}｜${getSex(s)}`
+        pricedLine: `${getGene(s)}（${getSex(s)}）\n${priceText}`,
+        noPriceLine: `${getGene(s)}（${getSex(s)}）`
       };
     });
 
@@ -1172,24 +1172,41 @@ function makeSaleExportSections(entries, noPrice=false) {
     return av - bv || a.localeCompare(b, 'zh-TW');
   });
 
-  return orderedSpecies.map(species => {
-    const rows = groups[species].sort((a,b) => {
+  return orderedSpecies.flatMap(species => {
+    const sorted = groups[species].sort((a,b) => {
       if (a.year === null && b.year !== null) return 1;
       if (a.year !== null && b.year === null) return -1;
       if (a.year !== b.year) return (b.year || 0) - (a.year || 0);
       return String(a.sortName || '').localeCompare(String(b.sortName || ''), 'en', {sensitivity:'base'});
-    }).map(x => noPrice ? x.noPriceLine : x.pricedLine);
-    return `${species}:\n${rows.join('\n')}`;
+    });
+    const years = new Map();
+    const pairs = [];
+    for (const item of sorted) {
+      if (item.kind === 'group') { pairs.push(item); continue; }
+      if (!years.has(item.year)) years.set(item.year, []);
+      years.get(item.year).push(item);
+    }
+    const block = (title, rows) => `【${title}】\n\n${rows.map(x => noPrice ? x.noPriceLine : x.pricedLine).join('\n\n')}`;
+    return [
+      ...Array.from(years, ([year, rows]) => block(`${species}｜${year ? year + ' 年' : '年份未填'}`, rows)),
+      ...(pairs.length ? [block(`${species}｜繁殖組`, pairs)] : [])
+    ];
   });
+}
+
+function saleExportUpdatedAt(now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).formatToParts(now).map(part => [part.type, part.value]));
+  return `${parts.year}/${parts.month}/${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
 window.exportSaleText = async () => {
   const { entries, groupCount } = buildSaleExportEntries();
   if (!entries.length) { showToast('目前沒有待售中的個體或繁殖組'); return; }
   const sections = makeSaleExportSections(entries, false);
-  const now = new Date();
-  const updatedAt = `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-  const text = `待售清單   照片參照官網\n更新時間：${updatedAt}\n\n${sections.join('\n\n')}\n\n社群:\nhttps://reurl.cc/YmDWga\n\n官網:\nhttps://hmpython.netlify.app/#auction`;
+  const text = `待售清單｜照片參照官網\n更新時間：${saleExportUpdatedAt()}\n\n${sections.join('\n\n')}\n\n社群:\nhttps://reurl.cc/YmDWga\n\n官網:\nhttps://hmpython.netlify.app/#auction`;
 
   try {
     await navigator.clipboard.writeText(text);
@@ -1205,9 +1222,7 @@ window.exportSaleTextNoPrice = async () => {
   const { entries, groupCount } = buildSaleExportEntries();
   if (!entries.length) { showToast('目前沒有待售中的個體或繁殖組'); return; }
   const sections = makeSaleExportSections(entries, true);
-  const now = new Date();
-  const updatedAt = `${now.getFullYear()}/${String(now.getMonth()+1).padStart(2,'0')}/${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-  const text = `待售清單   照片參照官網\n更新時間：${updatedAt}\n\n${sections.join('\n\n')}`;
+  const text = `待售清單｜照片參照官網\n更新時間：${saleExportUpdatedAt()}\n\n${sections.join('\n\n')}`;
 
   try {
     await navigator.clipboard.writeText(text);
