@@ -90,6 +90,9 @@
         <button class="sidebar-btn" data-snake-filter="sale" onclick="filterSnakes('sale'); showPage('list', this); window.imRefreshAllIndividuals().catch(e=>console.warn('[snakes] filter refresh failed',e))">
           <span class="sidebar-icon">✅</span> 待售中
         </button>
+        <button class="sidebar-btn" data-snake-filter="reserved" onclick="filterSnakes('reserved'); showPage('list', this); window.imRefreshAllIndividuals().catch(e=>console.warn('[snakes] filter refresh failed',e))">
+          <span class="sidebar-icon">🔖</span> 保留中
+        </button>
         <button class="sidebar-btn" data-snake-filter="auction" onclick="filterSnakes('auction'); showPage('list', this); window.imRefreshAllIndividuals().catch(e=>console.warn('[snakes] filter refresh failed',e))">
           <span class="sidebar-icon">🔨</span> 競標中
         </button>
@@ -620,7 +623,7 @@
           <div class="form-group">
             <label class="form-label">狀態</label>
             <select class="form-select" id="f-status">
-              <option value="sale">待售中</option>
+              <option value="sale">待售中</option><option value="reserved">保留中</option>
               <option value="ready">準備上架</option>
               <option value="auction">競標中</option>
               <option value="sold">已售出</option>
@@ -867,7 +870,7 @@
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
           <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋編號、基因、買家…" id="im-q-sales" oninput="imRenderTable('sales')">
           <select class="form-select" style="width:150px;padding:7px 10px" id="im-f-sales-archive" onchange="imRenderTable('sales')"><option value="active">待處理／進行中</option><option value="archived">📁 已歸檔</option><option value="all">全部案件</option></select>
-          <select class="form-select" style="width:160px;padding:7px 10px" id="im-f-sales-status" onchange="imRenderTable('sales')"><option value="">全部狀態</option><option>待售</option><option>到貨、結案</option><option>出貨中、面交 (已收款)</option></select>
+          <select class="form-select" style="width:160px;padding:7px 10px" id="im-f-sales-status" onchange="imRenderTable('sales')"><option value="">全部狀態</option><option>待售</option><option value="sold_pending">已售出・待結案</option><option>到貨、結案</option><option>出貨中、面交 (已收款)</option></select>
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-sales-owner" onchange="imRenderTable('sales')"><option value="">全部所有人</option><option>有剛</option><option>宣恩</option><option>Neil</option></select>
           <select class="form-select" style="width:100px;padding:7px 10px" id="im-f-sales-year" onchange="imRenderTable('sales')"><option value="">全部年份</option></select>
           <button class="action-btn" style="padding:7px 12px;color:#7a4a18;border-color:rgba(181,115,58,.35);background:#fffaf4" onclick="imPrintSelectedPurchaseCertificates()">🧾 購買證明</button>
@@ -1630,7 +1633,7 @@
             <label class="form-label">狀態</label>
             <select class="form-select" id="bg-male-status">
 <option value="ready">準備上架</option>
-<option value="sale">待售中</option>
+<option value="sale">待售中</option><option value="reserved">保留中</option>
 <option value="auction">競標中</option>
 <option value="sold">已售出</option></select>
           </div>
@@ -1768,7 +1771,7 @@
             <label class="form-label">狀態</label>
             <select class="form-select" id="bg-female-status">
 <option value="ready">準備上架</option>
-<option value="sale">待售中</option>
+<option value="sale">待售中</option><option value="reserved">保留中</option>
 <option value="auction">競標中</option>
 <option value="sold">已售出</option></select>
           </div>
@@ -1882,12 +1885,28 @@
     <div class="modal-btns">
       <button class="modal-option" onclick="selectStatus('ready', this)">⏳ 準備上架</button>
       <button class="modal-option" onclick="selectStatus('sale', this)">✅ 待售中</button>
+      <button class="modal-option" onclick="selectStatus('reserved', this)">🔖 保留中</button>
       <button class="modal-option" onclick="selectStatus('auction', this)">🔨 競標中</button>
       <button class="modal-option" onclick="selectStatus('sold', this)">📦 已售出</button>
     </div>
     <button class="modal-save" onclick="saveStatus()">儲存變更</button>
     <div class="modal-cancel" onclick="closeModal()">取消</div>
   </div>
+</div>
+
+<!-- TOAST -->
+<div class="modal-overlay" id="sale-confirm-overlay" style="z-index:2000">
+  <form class="modal" id="sale-confirm-form" role="dialog" aria-modal="true" aria-labelledby="sale-confirm-title" style="width:420px;max-width:calc(100vw - 32px)">
+    <div class="modal-title" id="sale-confirm-title">確認成交</div>
+    <div class="modal-sub" id="sale-confirm-name"></div>
+    <p id="sale-confirm-reference" style="font-size:12px;color:var(--muted);line-height:1.7"></p>
+    <label class="form-label" for="sale-confirm-price">成交價（NT$） *</label>
+    <input class="form-input" id="sale-confirm-price" type="number" min="0" step="1" required inputmode="numeric" autocomplete="off">
+    <p id="sale-confirm-note" style="font-size:12px;color:var(--muted);line-height:1.7">確認後同步銷售紀錄；取消不會改變狀態。</p>
+    <p id="sale-confirm-error" role="alert" style="font-size:12px;color:#8b0000"></p>
+    <button type="submit" class="modal-save" id="sale-confirm-submit">確認售出</button>
+    <button type="button" class="modal-cancel" id="sale-confirm-cancel" style="width:100%;border:0;background:none">取消</button>
+  </form>
 </div>
 
 <!-- TOAST -->
@@ -2044,7 +2063,7 @@ function normalizeSnakeSex(snake) {
         <label class="form-label">狀態</label>
         <select class="form-select" id="edit-status">
           <option value="ready">準備上架</option>
-          <option value="sale">待售中</option>
+          <option value="sale">待售中</option><option value="reserved">保留中</option>
           <option value="auction">競標中</option>
           <option value="sold">已售出</option>
         </select>

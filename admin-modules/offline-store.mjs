@@ -19,10 +19,10 @@ function materialize(value) {
   if (Array.isArray(value)) return value.map(materialize);
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, materialize(entry)]));
 }
-export function previewFixtures() {
+export function previewFixtures({ withSaleExample = false } = {}) {
   const image = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="500" height="350"><rect width="500" height="350" fill="#efe4d1"/><text x="250" y="180" text-anchor="middle" font-size="30" fill="#624632">測試個體・虛構資料</text></svg>');
   const snake = (code, sex, name, price) => ({ code, sex, nameZh: name, nameEn: 'Demo animal', morph: 'Normal', tags: ['Normal'], species: 'ball_python', status: 'sale', price: String(price), specialPrice: String(price), birth: '2026/09/04', frozen: 'yes', imgUrl: image, sire: '測試公蛇', dam: '測試母蛇', createdAt: { __previewTimestamp: 1800000000000 } });
-  return { docs: {
+  const fixtures = { docs: {
     'snakes/demo-male': snake('TEST260904#1-01', 'M', '測試公蛇 A', 2000),
     'snakes/demo-female': snake('TEST260904#1-02', 'F', '測試母蛇 B', 3000),
     'snakes/demo-other': snake('TEST260904#1-03', 'F', '測試母蛇 C', 4000),
@@ -30,6 +30,11 @@ export function previewFixtures() {
     'im_females/demo-dam': { owner: '宣恩', gene: '測試種母', species: '球蟒', sex: 'F', year: 2023, cost: 0, status: '安全穩定', selfBreedId: 'DEMO-DAM', createdAt: { __previewTimestamp: 1800000000000 } },
     'im_cost_params/auto_markdown': { enabled: false, intervalValue: 7, intervalUnit: 'days', quantity: 1, minPct: 5, maxPct: 5, floorPrice: 1000, onceOnly: true, nextRunAt: '', lastRunAt: '', history: [] }
   } };
+  if (withSaleExample) {
+    Object.assign(fixtures.docs['snakes/demo-male'], { specialPrice: '1500', fromIM: true, imSaleId: 'demo-sale', publicVisible: true });
+    fixtures.docs['im_sales/demo-sale'] = { owner: '宣恩', saleId: 'TEST260904#1-01', gene: 'Normal', species: '球蟒', sex: 'M', nameZh: '測試公蛇 A', birth: '2026/09/04', cost: 500, price: 2000, fund: 150, status: '待售', delivery: '未交付', fundPaid: false, source: '品牌自繁', createdAt: { __previewTimestamp: 1800000000000 } };
+  }
+  return fixtures;
 }
 
 export function createOfflineSDK({ storage, key = STORE_KEY, fixtures = previewFixtures(), lock } = {}) {

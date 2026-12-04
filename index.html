@@ -539,6 +539,8 @@ body {
 }
 .species-card:hover .species-arrow { transform: translate(4px, -4px); color: var(--copper); }
 
+.reserved-photo-badge { position:absolute;top:12px;right:12px;z-index:4;padding:7px 12px;border-radius:999px;background:#f4deac;color:#684719;font-size:12px;font-weight:700;letter-spacing:1px;box-shadow:0 2px 8px #0002;pointer-events:none; }
+
 /* ── AUCTION CARD ── */
 /* ── AUCTION CARD (dark theme) ── */
 .auction-card {
@@ -1133,8 +1135,8 @@ footer {
 
   <!-- Firebase -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { initializeApp } from "./admin-modules/firebase-bridge.mjs";
+    import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./admin-modules/firebase-bridge.mjs";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAnH6a_WrFdVlSEWvW-jLq2cTQElrQ4po0",
@@ -3717,8 +3719,8 @@ body.snake-detail-open > section { display:none !important; }
 </script>
 
 <script type="module">
-import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getFirestore, collection, getDocs, getDoc, doc, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { initializeApp, getApps } from "./admin-modules/firebase-bridge.mjs";
+import { getFirestore, collection, getDocs, getDoc, doc, query, orderBy } from "./admin-modules/firebase-bridge.mjs";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAnH6a_WrFdVlSEWvW-jLq2cTQElrQ4po0",
@@ -3995,11 +3997,11 @@ function publicRegularPriceNumber(s) {
 }
 
 function isPubliclyForSale(s) {
-  return s?.status === 'sale' && s.publicVisible !== false && s.adminHidden !== true;
+  return ['sale','reserved'].includes(s?.status) && s.publicVisible !== false && s.adminHidden !== true;
 }
 
 function priceDuringHoliday(s, regular, discountPct) {
-  if (!discountPct || !isPubliclyForSale(s) || !Number.isSafeInteger(regular) || regular <= 1) return regular;
+  if (!discountPct || s.status !== 'sale' || !isPubliclyForSale(s) || !Number.isSafeInteger(regular) || regular <= 1) return regular;
   return Math.max(1, Math.round(regular * (100 - discountPct) / 100));
 }
 
@@ -4111,6 +4113,7 @@ function makeBreedingGroupCard(s, num) {
         <img id="${dataId}_img" src="${maleView.imgUrl}" alt="${window.HMIndividualDetail.escape(maleView.name)}" style="width:100%;height:100%;object-fit:cover;display:block;">
       </a>
       <div class="breeding-public-badge">🧬 繁殖組</div>
+      ${s.status==='reserved'?'<span class="reserved-photo-badge">保留中</span>':''}
       <div class="breeding-public-switcher" onclick="event.stopPropagation()">
         <button type="button" id="${dataId}_male_btn" class="breeding-public-switch-btn active" onclick="event.stopPropagation();switchPublicBreedingGroup('${dataId}','male')">♂ 公</button>
         <button type="button" id="${dataId}_female_btn" class="breeding-public-switch-btn" onclick="event.stopPropagation();switchPublicBreedingGroup('${dataId}','female')">♀ 母</button>
@@ -4161,10 +4164,11 @@ function makeCard(s, num) {
       <div class="species-card-top"><span class="species-num">${String(num).padStart(2,'0')}</span>${statusBadge}</div>
       <div class="species-art" style="position:relative;width:calc(100% + 64px);margin-left:-32px;margin-top:-44px;margin-bottom:28px;aspect-ratio:1/1;overflow:hidden;">
         <img src="${s.imgUrl||''}" style="width:100%;height:100%;object-fit:cover;display:block;cursor:pointer;">
+        ${s.status==='reserved'?'<span class="reserved-photo-badge">保留中</span>':''}
       </div>
       ${speciesTag}<div class="species-name">${s.birth ? String(s.birth).match(/\d{4}/)?.[0] + ' ' : ''}${s.nameZh||''}</div>
       ${s.nameEn ? `<div class="species-name-en" style="font-size:12px;color:var(--muted);margin-top:4px;margin-bottom:10px;letter-spacing:.3px;">${s.nameEn}</div>` : ''}
-      ${s.status === 'sale' ? `<div class="species-sex">性別：${window.HMIndividualDetail.sexText(s)}</div>` : ''}
+      ${['sale','reserved'].includes(s.status) ? `<div class="species-sex">性別：${window.HMIndividualDetail.sexText(s)}</div>` : ''}
       <div class="species-tags">${tags}</div>
       <div class="species-footer"><div class="species-price">${catalogPriceMarkup(publicSalePricing(s), publicBasePriceNumber(s))}</div><span class="species-arrow detail-card-label">查看個體 ↗</span></div>
     </a>`;
@@ -4387,7 +4391,7 @@ function renderSaleGrid(snakes, speciesFilter) {
     return {
       id: g.id,
       itemType: 'breeding_group',
-      status: 'sale',
+      status: male.status==='reserved'||female.status==='reserved'?'reserved':'sale',
       species: male.species === female.species ? (male.species || 'ball_python') : (male.species || female.species || 'other'),
       male,
       female,
@@ -4678,7 +4682,7 @@ document.addEventListener('keydown', e => {
     return next.href;
   }
   function isPublic(s) {
-    return !!s && s.publicVisible !== false && s.adminHidden !== true && ['sale','auction','sold'].includes(s.status);
+    return !!s && s.publicVisible !== false && s.adminHidden !== true && ['sale','reserved','auction','sold'].includes(s.status);
   }
   function sexCode(s) {
     const raw = plain(s?.sex) || plain(s?.gender);
@@ -4724,12 +4728,12 @@ document.addEventListener('keydown', e => {
   }
   function priceText(value) { return value === null ? '洽詢價格' : `NT$${value.toLocaleString('en-US')}`; }
   function partnerFor(s, all, groups) {
-    if (s.status !== 'sale') return null;
+    if (!['sale','reserved'].includes(s.status)) return null;
     const group=(groups || []).find(g => String(g.maleId)===String(s.id) || String(g.femaleId)===String(s.id));
     const partnerId=group ? (String(group.maleId)===String(s.id) ? group.femaleId : group.maleId) : s.breedingPartnerId;
     if (!partnerId) return null;
     const partner=(all || []).find(x => String(x.id)===String(partnerId));
-    return partner && partner.status==='sale' && isPublic(partner) ? partner : null;
+    return partner && ['sale','reserved'].includes(partner.status) && isPublic(partner) ? partner : null;
   }
   function safeImage(value) {
     const raw=plain(value);
@@ -4793,7 +4797,7 @@ document.addEventListener('keydown', e => {
           <figcaption>hm.pythons</figcaption>
         </figure>
         <div class="detail-summary">
-          <div class="detail-eyebrow"><span>${escape(v.species)}</span><span class="detail-status ${sold ? 'unavailable' : ''}">${sold ? '已售出' : auction ? '競標個體' : '待售中'}</span>${v.partner ? '<span>繁殖組</span>' : ''}</div>
+          <div class="detail-eyebrow"><span>${escape(v.species)}</span><span class="detail-status ${sold ? 'unavailable' : ''}">${sold ? '已售出' : v.status==='reserved' ? '保留中' : auction ? '競標個體' : '待售中'}</span>${v.partner ? '<span>繁殖組</span>' : ''}</div>
           <h1 id="detail-title" tabindex="-1">${escape(v.name)}</h1>
           ${v.nameEn ? `<p class="detail-en">${escape(v.nameEn)}</p>` : ''}
           <dl class="detail-facts">${facts.map(([label,value])=>`<div><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>

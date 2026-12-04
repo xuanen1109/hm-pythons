@@ -1,6 +1,7 @@
 import * as reliabilitySDK from './firebase-bridge.mjs';
 import { IS_PREVIEW } from './environment.mjs';
 import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings } from './reliability.mjs';
+import { readSaleQuote, saveCatalogSale, saleMoney } from './sale-pricing.mjs';
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, orderBy, runTransaction, serverTimestamp } from "./firebase-bridge.mjs";
@@ -754,12 +755,13 @@ function renderSnakes() {
       all: '所有個體',
       ready: '準備上架',
       sale: '待售中',
+      reserved: '保留中',
       auction: '競標中',
       sold: '已售出'
     };
     listTitle.textContent = titleMap[currentFilter] || '所有個體';
   }
-  const statusOrder = { ready: 0, auction: 1, sale: 2, sold: 3 };
+  const statusOrder = { ready: 0, auction: 1, sale: 2, reserved: 3, sold: 4 };
   // 「所有個體」直接依銷售紀錄／官網鏡像同步，不再另外維護「已隱藏」狀態。
   const filtered = (
     currentFilter === 'all'
@@ -868,8 +870,8 @@ function renderSnakes() {
   }).join('');
 
   const snakeCards = visibleSnakes.map(s => {
-    const badgeClass = s.status === 'ready' ? 'status-ready' : s.status === 'sale' ? 'status-sale' : s.status === 'auction' ? 'status-auction' : 'status-sold';
-    const badgeText = s.status === 'ready' ? '準備上架' : s.status === 'sale' ? '待售中' : s.status === 'auction' ? '競標中' : '已售出';
+    const badgeClass = s.status === 'ready' ? 'status-ready' : ['sale','reserved'].includes(s.status) ? 'status-sale' : s.status === 'auction' ? 'status-auction' : 'status-sold';
+    const badgeText = s.status === 'ready' ? '準備上架' : s.status === 'reserved' ? '保留中' : s.status === 'sale' ? '待售中' : s.status === 'auction' ? '競標中' : '已售出';
     const tags = (s.tags || []).map(t => `<span class="tag">${t}</span>`).join('');
     const selectedForGroup = bgSelectionIds.has(String(s.id));
     return `
@@ -1554,6 +1556,7 @@ window.openStatusModal = (id, name, status) => {
     btn.classList.remove('selected');
     if ((btn.textContent.includes('準備') && status==='ready') ||
         (btn.textContent.includes('待售') && status==='sale') ||
+        (btn.textContent.includes('保留') && status==='reserved') ||
         (btn.textContent.includes('競標') && status==='auction') ||
         (btn.textContent.includes('已售') && status==='sold')) {
       btn.classList.add('selected');
@@ -1568,13 +1571,72 @@ window.selectStatus = (s, btn) => {
   btn.classList.add('selected');
 };
 
+let saleConfirmationPending = false;
+async function confirmCatalogSale(id, patch) {
+  const quote = await readSaleQuote({ sdk: reliabilitySDK, db, snakeId: id });
+  if (quote.alreadySold) return null;
+  if (saleConfirmationPending) throw new Error('請先完成目前的成交確認');
+  saleConfirmationPending = true;
+  const overlay = document.getElementById('sale-confirm-overlay');
+  const form = document.getElementById('sale-confirm-form');
+  const input = document.getElementById('sale-confirm-price');
+  const error = document.getElementById('sale-confirm-error');
+  const money = value => value === null ? '未設定' : 'NT$' + value.toLocaleString('en-US');
+  const editedPrice = Object.hasOwn(patch, 'specialPrice') ? saleMoney(patch.specialPrice) : quote.price;
+  input.value = (quote.locked ? quote.price : quote.needsManual ? null : editedPrice) ?? '';
+  input.readOnly = quote.locked;
+  document.getElementById('sale-confirm-name').textContent = [quote.code, quote.name].filter(Boolean).join(' · ');
+  document.getElementById('sale-confirm-reference').textContent = `原訂價 ${money(quote.listPrice)}　目前售價 ${money(quote.currentPrice)}`;
+  document.getElementById('sale-confirm-note').textContent = quote.locked
+    ? '已有確認的成交紀錄，本次沿用該金額；如需更正，請到銷售紀錄修改。'
+    : quote.needsManual ? '此個體屬於繁殖組，請填寫分配給此個體的實際成交價，勿重複填入整組總價。'
+    : quote.linked ? '可修改為實際成交金額。確認後同步銷售紀錄，稍後結案仍沿用此價。'
+    : '此個體尚未連結銷售案件，本次先保存個體成交價，不會自動新增案件。';
+  error.textContent = '';
+  overlay.classList.add('show');
+  input.focus();
+  input.select();
+  return new Promise(resolve => {
+    const finish = result => {
+      overlay.classList.remove('show');
+      form.onsubmit = null;
+      document.getElementById('sale-confirm-cancel').onclick = null;
+      overlay.onkeydown = null;
+      saleConfirmationPending = false;
+      resolve(result);
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      const price = saleMoney(input.value);
+      if (price === null) { error.textContent = '請填寫有效成交價，才能切換為已售出。'; input.focus(); return; }
+      finish({ price, fingerprint: quote.fingerprint });
+    };
+    document.getElementById('sale-confirm-cancel').onclick = () => finish(false);
+    overlay.onkeydown = event => { if (event.key === 'Escape') { event.preventDefault(); finish(false); } };
+  });
+}
+
+window.saveCatalogChange = async (id, patch) => {
+  const confirmation = patch.status === 'sold' ? await confirmCatalogSale(id, patch) : null;
+  if (confirmation === false) return false;
+  const result = await saveCatalogSale({ sdk: reliabilitySDK, db, snakeId: id, patch, confirmation });
+  snakeLocalPatch(id, { ...result.snakePatch, updatedAt: new Date() });
+  return result;
+};
+
+let statusSaving = false;
 window.saveStatus = async () => {
-  if (!editingId || !newStatus) return;
-  await updateDoc(doc(db, 'snakes', editingId), { status: newStatus, updatedAt: serverTimestamp() });
-  snakeLocalPatch(editingId,{status:newStatus,updatedAt:new Date()});
-  closeModal();
-  showToast('✅ 狀態已更新，畫面已同步');
-  loadSnakes(true).catch(e=>console.warn('[snakes] status reconcile failed',e));
+  if (!editingId || !newStatus || statusSaving) return;
+  statusSaving = true;
+  try {
+    const result = await window.saveCatalogChange(editingId, { status: newStatus, publicStatus: newStatus, publicVisible: newStatus !== 'ready' });
+    if (!result) return;
+    closeModal();
+    showToast(result.soldPrice !== null ? '✅ 已售出，成交價已保存' : '✅ 狀態已更新，畫面已同步');
+    if (typeof window.imLoadSalesFast === 'function') await window.imLoadSalesFast(true);
+    loadSnakes(true).catch(e=>console.warn('[snakes] status reconcile failed',e));
+  } catch (e) { showToast('❌ 儲存失敗：' + e.message); }
+  finally { statusSaving = false; }
 };
 
 // SOTA quick toggles
@@ -1873,8 +1935,8 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
       if (exclusionInput.checked !== exclusionInput.defaultChecked) {
         updatePayload.autoMarkdownExcluded = exclusionInput.checked;
       }
-      await updateDoc(doc(db, 'snakes', editingSnakeId), updatePayload);
-      snakeLocalPatch(editingSnakeId, {...updatePayload, updatedAt:new Date()});
+      const saved = await window.saveCatalogChange(editingSnakeId, updatePayload);
+      if (!saved) return;
       if (editingSnakeManaged && typeof window.imSyncEditableSnakeFields === 'function') {
         await window.imSyncEditableSnakeFields({
           saleDocId: editingSnakeSaleId,
@@ -1890,7 +1952,7 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
     } catch(e) {
       showToast('❌ 儲存失敗：' + e.message);
     }
-    btn.disabled = false; btn.textContent = '儲存變更';
+    finally { btn.disabled = false; btn.textContent = '儲存變更'; }
   };
 
 

@@ -1,6 +1,7 @@
 import './catalog.mjs'; // Initialize the shared app and page helpers before inventory.
 import * as inventorySDK from './firebase-bridge.mjs';
 import { createHatchOnce } from './reliability.mjs';
+import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
 import { getApp } from "./firebase-bridge.mjs";
@@ -219,7 +220,7 @@ function imSiteProjectionBySaleId(id=''){
 function imSiteStatusInfo(r){
   const s=imSiteProjectionBySaleId(r?._id);
   if(!s || s.publicVisible===false || s.status==='ready') return {label:'🌐 官網：隱藏',visible:false,status:'ready'};
-  const map={sale:'待售',auction:'競標',sold:'售出'};
+  const map={sale:'待售',reserved:'保留中',auction:'競標',sold:'售出'};
   return {label:`🌐 官網：${map[s.status]||'顯示'}`,visible:true,status:s.status||'sale'};
 }
 window.imOpenMasterRecord=(type,id)=>{
@@ -779,15 +780,16 @@ window.imRenderTable = (section) => {
       yrSel.innerHTML = '<option value="">全部年份</option>' + years.map(y=>`<option ${y===curYr?'selected':''}>${y}</option>`).join('');
     }
 
-    const STATUS_ORDER = {'出貨中、面交 (已收款)':0,'待售':1,'到貨、結案':2};
+    const displayStatus = r => r.salePriceCapturedAt && r.status==='待售' ? 'sold_pending' : r.status;
+    const STATUS_ORDER = {'出貨中、面交 (已收款)':0,sold_pending:1,'待售':2,'到貨、結案':3};
     const OWNER_ORDER_S = {'有剛':0,'宣恩':1,'Neil':2};
     const rows = IM.sales.filter(r => {
       const txt = ((r.saleId||'')+r.gene+r.owner+(r.buyer||'')+'').toLowerCase();
       const rowYear = getSalesRowYear(r);
       const archiveOk=archiveMode==='all' || (archiveMode==='archived'?r.archived===true:r.archived!==true);
-      return archiveOk&&(!q||txt.includes(q))&&(!st||r.status===st)&&(!ow||r.owner===ow)&&(!yr||rowYear===yr);
+      return archiveOk&&(!q||txt.includes(q))&&(!st||displayStatus(r)===st)&&(!ow||r.owner===ow)&&(!yr||rowYear===yr);
     }).sort((a,b) => {
-      const sd = (STATUS_ORDER[a.status]??1) - (STATUS_ORDER[b.status]??1);
+      const sd = (STATUS_ORDER[displayStatus(a)]??1) - (STATUS_ORDER[displayStatus(b)]??1);
       if (sd !== 0) return sd;
       return (OWNER_ORDER_S[a.owner]??9) - (OWNER_ORDER_S[b.owner]??9);
     });
@@ -795,7 +797,7 @@ window.imRenderTable = (section) => {
     const total = rows.reduce((s,r)=>s+(r.price||0),0);
     const profit = rows.reduce((s,r)=>s+(r.price||0)-(r.cost||0),0);
     const funds = rows.reduce((s,r)=>s+(r.fund||0),0);
-    const avail = rows.filter(r=>r.status==='待售').length;
+    const avail = rows.filter(r=>displayStatus(r)==='待售').length;
     const salesFundStats = imFundSalesStats();
     document.getElementById('im-sales-kpi').innerHTML = [
       {l:'篩選總售額', v:fmtMoney(total)},
@@ -817,7 +819,7 @@ window.imRenderTable = (section) => {
       <td data-label="個性" style="font-size:11px;color:var(--copper)">${r.nature||'—'}</td>
       <td data-label="售價" style="color:var(--copper);font-weight:600">${fmtMoney(r.price)}</td>
       <td data-label="公基金" style="color:var(--muted)">${r.fund?fmtMoney(r.fund):'—'}</td>
-      <td data-label="狀態">${saleStatusSpan(r.status)}</td>
+      <td data-label="狀態">${r.salePriceCapturedAt && r.status==='待售' ? '<span class="im-tag im-tag-sold">已售出・待結案</span>' : saleStatusSpan(r.status)}</td>
       <td data-label="繳納" style="white-space:nowrap">${fundPaidSpan(r)}${r.status==='到貨、結案' && (Number(r.fund)||0)>0 ? `<button class="action-btn" style="display:block;margin-top:4px;padding:3px 6px;font-size:9px" onclick="imToggleFundPaid('${r._id}')">切換</button>` : ''}</td>
       <td data-label="買家" style="font-size:11px">${r.buyer||'—'}</td>
       <td data-label="出貨日" style="font-size:11px;color:var(--muted)">${r.ship||'—'}</td>
@@ -2228,7 +2230,7 @@ window.imOpenForm = async (section, id) => {
       <div class="form-group im-form-full"><label class="form-label">基因/品系 *</label><input class="form-input" id="im-f-gene" value="${esc(r.gene||'')}" ${dcRO}></div>
       <div class="form-group im-form-full"><label class="form-label">中文名稱 <span style="font-size:10px;color:var(--muted)">（由待售個體同步）</span></label><input class="form-input" id="im-f-nameZh" value="${esc(r.nameZh||saleMaster?.nameZh||'')}" readonly style="background:#f2f0ec;color:#80766d" placeholder="請到待售個體 → 編輯 填寫"></div>
       <div class="form-group"><label class="form-label">進貨成本 (NT$)</label><input class="form-input" id="im-f-cost" type="number" value="${r.cost||0}" oninput="imAutoFund()"></div>
-      <div class="form-group"><label class="form-label">售價 (NT$) *</label><input class="form-input" id="im-f-price" type="number" value="${r.price||''}" oninput="imAutoFund()"></div>
+      <div class="form-group"><label class="form-label" for="im-f-price">${r.salePriceCapturedAt?'成交價':'售價'} (NT$) *</label><input class="form-input" id="im-f-price" type="number" min="0" step="1" value="${r.price??''}" oninput="imAutoFund()">${r.salePriceCapturedAt?`<div style="font-size:11px;color:var(--muted);margin-top:5px">已保存成交價，結案沿用此金額。原訂價：${r.saleListPrice===null?'未設定':fmtMoney(r.saleListPrice)}</div>`:''}</div>
       <div class="form-group"><label class="form-label">公基金10% (NT$)</label><input class="form-input" id="im-f-fund" type="number" value="${r.fund||0}"></div>
       <div class="form-group"><label class="form-label">公基金繳納狀態</label><select class="form-select" id="im-f-fund-paid"><option value="unpaid" ${r.fundPaid===true?'':'selected'}>未繳納</option><option value="paid" ${r.fundPaid===true?'selected':''}>已繳納</option></select></div>
       <div class="form-group"><label class="form-label">交付狀態</label><select class="form-select" id="im-f-delivery" onchange="imAutoFundDelivery()">${['','免交付','未交付','已交付'].map(x=>`<option ${(r.delivery||'')==x?'selected':''}>${x}</option>`).join('')}</select></div>
@@ -2423,15 +2425,7 @@ window.imCalcSplit = () => {
 };
 
 function calcFund(price, cost, delivery) {
-  if (delivery === '免交付') return 0;
-  const profit = price - cost;
-  if (cost > 0) {
-    // 進貨：只算利潤的 10%，利潤 ≤ 0 則公基金為 0
-    return profit > 0 ? Math.round(profit * 0.1) : 0;
-  } else {
-    // 自繁（成本 = 0）：售價 × 10%
-    return Math.round(price * 0.1);
-  }
+  return saleFund(price, cost, delivery);
 }
 window.imAutoFund = () => {
   const p = parseFloat(document.getElementById('im-f-price').value)||0;
@@ -2486,7 +2480,8 @@ window.imSave = async (section, id) => {
     const gene = g('im-f-gene').value.trim();
     if (!gene) { window.showToast('❌ 請填寫基因/品系'); return; }
     const delivery = g('im-f-delivery').value;
-    const price = parseInt(g('im-f-price').value)||0;
+    const price = saleMoney(g('im-f-price').value);
+    if (price === null) { window.showToast('❌ 請填寫有效售價（整數元，可填0）'); return; }
     const cost = parseInt(g('im-f-cost').value)||0;
     data = { owner:g('im-f-owner').value, saleId:g('im-f-saleId').value,
       species:g('im-f-species').value, gene, nameZh:g('im-f-nameZh')?.value.trim()||'', sex:g('im-f-sex').value,
@@ -2529,7 +2524,8 @@ window.imSave = async (section, id) => {
       delete data.frozen;
     }
     if (id) {
-      await updateDoc(doc(db2, col, id), data);
+      if (section === 'sales') data = await saveSalesEdit({ sdk: inventorySDK, db: db2, id, data, expectedPrice: saleMoney(g('im-f-price').defaultValue) });
+      else await updateDoc(doc(db2, col, id), data);
     } else {
       const ref = await addDoc(collection(db2, col), {...data, createdAt: serverTimestamp()});
       savedId=ref.id;
@@ -3300,7 +3296,7 @@ async function imDcSyncSalesFromMaster(master){
   return count;
 }
 function imPublicBasePrice(r){
-  const n=Number(r?.price)||0;
+  const n=Number(r?.saleListPrice ?? r?.price)||0;
   return n>0?`NT$${n.toLocaleString('en-US')}`:'洽詢';
 }
 async function imWebsiteDocsForSale(id){
@@ -3333,6 +3329,7 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
     nameZh, nameEn:(r.gene||'')+sexEn,
     tags:(r.gene||'').split(' ').filter(t=>t.length>1&&t.length<30),
     price:basePrice, specialPrice:special,
+    ...(r.salePriceCapturedAt ? { soldPrice: r.price } : {}),
     status:(publicStatus==='ready'||!visible)?'ready':publicStatus, publicVisible:publicStatus==='ready'?false:!!visible, publicStatus,
     auctionUrl:settings.auctionUrl!==undefined?settings.auctionUrl:(existing.auctionUrl||''),
     auctionEnd:settings.auctionEnd!==undefined?settings.auctionEnd:(existing.auctionEnd||''),
@@ -3356,7 +3353,10 @@ async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings=
   if(docs.length){
     const main=docs[0];
     const payload=imBuildWebsiteProjection(r,main,settings);
-    await updateDoc(doc(db2,COL.site,main._id),payload);
+    if (settings.status === 'sold' && main.status !== 'sold') {
+      const saved = await window.saveCatalogChange(main._id, payload);
+      if (!saved) throw new Error('已取消成交確認，狀態未變更');
+    } else await updateDoc(doc(db2,COL.site,main._id),payload);
     // 若舊流程曾重複推送，額外鏡像一律隱藏，避免前台重複顯示。
     for(const extra of docs.slice(1)){
       await updateDoc(doc(db2,COL.site,extra._id),{status:'ready',publicVisible:false,updatedAt:serverTimestamp()});
@@ -3364,6 +3364,7 @@ async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings=
     return main._id;
   }
   const stableId=`im_sale_${String(r._id).replace(/[^0-9A-Za-z_-]/g,'_')}`;
+  if (settings.status === 'sold') throw new Error('請先儲存官網個體，再確認成交價並切換已售出');
   const payload=imBuildWebsiteProjection(r,{},settings);
   await setDoc(doc(db2,COL.site,stableId),{...payload,createdAt:serverTimestamp()},{merge:true});
   return stableId;
@@ -3404,7 +3405,7 @@ window.imPushToSite = async (id) => {
       🔒 <b style="color:var(--brown)">${esc(r.gene||'')}</b> 的編號、基因、公母、出生、親代、體重與售價會從資料中心／銷售紀錄自動同步。這裡只控制公開狀態與展示設定。
     </div>
     <div class="im-form-grid">
-      <div class="form-group"><label class="form-label">公開狀態</label><select class="form-select" id="push-status" onchange="imPushStatusChanged()"><option value="ready" ${pstatus==='ready'?'selected':''}>⏳ 準備上架</option><option value="sale" ${pstatus==='sale'?'selected':''}>待售中</option><option value="auction" ${pstatus==='auction'?'selected':''}>競標中</option><option value="sold" ${pstatus==='sold'?'selected':''}>已售出</option></select><div style="font-size:9px;color:var(--muted);margin-top:5px">準備上架＝先存資料、不公開顯示。</div></div>
+      <div class="form-group"><label class="form-label">公開狀態</label><select class="form-select" id="push-status" onchange="imPushStatusChanged()"><option value="ready" ${pstatus==='ready'?'selected':''}>⏳ 準備上架</option><option value="sale" ${pstatus==='sale'?'selected':''}>待售中</option><option value="reserved" ${pstatus==='reserved'?'selected':''}>保留中</option><option value="auction" ${pstatus==='auction'?'selected':''}>競標中</option><option value="sold" ${pstatus==='sold'?'selected':''}>已售出</option></select><div style="font-size:9px;color:var(--muted);margin-top:5px">準備上架＝先存資料、不公開顯示。</div></div>
       <div class="form-group"><label class="form-label">官網顯示</label><select class="form-select" id="push-visible" ${pstatus==='ready'?'disabled':''}><option value="hidden" ${(pstatus==='ready'||!visible)?'selected':''}>🔒 隱藏</option><option value="visible" ${(pstatus!=='ready'&&visible)?'selected':''}>🟢 顯示</option></select></div>
       <div class="form-group"><label class="form-label">同步售價</label><input class="form-input" value="${esc(imPublicBasePrice(r))}" readonly style="background:#f2f0ec;color:#80766d"></div>
       <div class="form-group"><label class="form-label">特價（展示專用）</label><input class="form-input" id="push-special-price" value="${esc(special)}" placeholder="例如 NT$1,800"></div>
