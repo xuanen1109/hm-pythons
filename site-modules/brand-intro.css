@@ -1,7 +1,7 @@
 html.hm-intro-pending::after{content:"載入中";position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#f4ecdf;color:#8b7261;font:12px "Microsoft JhengHei",sans-serif;letter-spacing:3px;pointer-events:none}
 html.hm-intro-lock{overflow:hidden}
 html.hm-intro-active .navbar .logo-mark{visibility:hidden}
-#hm-brand-intro{position:fixed;inset:0;margin:0;padding:0;border:0;max-width:none;max-height:none;width:100vw;height:100vh;height:100dvh;background:transparent;color:#76583f;overflow:hidden;isolation:isolate}
+#hm-brand-intro{position:fixed;inset:0;margin:0;padding:0;border:0;outline:0;max-width:none;max-height:none;width:100vw;height:100vh;height:100dvh;background:transparent;color:#76583f;overflow:hidden;isolation:isolate}
 #hm-brand-intro[open]{display:grid;place-items:center}
 #hm-brand-intro::backdrop{background:transparent}
 #hm-brand-intro .hm-intro-curtain{position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 44%,#fffaf1,#e8ded0)}
@@ -12,8 +12,6 @@ html.hm-intro-active .navbar .logo-mark{visibility:hidden}
 #hm-brand-intro .hm-intro-dots i{display:block;width:2px;height:2px;background:currentColor;border-radius:50%;animation:hm-intro-dot 1.4s ease-in-out infinite}
 #hm-brand-intro .hm-intro-dots i:nth-child(2){animation-delay:.18s}
 #hm-brand-intro .hm-intro-dots i:nth-child(3){animation-delay:.36s}
-#hm-brand-intro .hm-intro-skip{position:absolute;bottom:max(25px,env(safe-area-inset-bottom));right:25px;min-height:44px;padding:10px 17px;border:1px solid #cbb89f;border-radius:5px;color:#7b614b;background:#fffaf0a6;font:11px "Microsoft JhengHei",sans-serif;cursor:pointer;touch-action:manipulation}
-#hm-brand-intro .hm-intro-skip:focus-visible{outline:2px solid #a46f4d;outline-offset:4px}
 #hm-brand-intro .hm-intro-image{opacity:0;animation:hm-intro-fill 4.8s ease-in-out forwards}
 #hm-brand-intro .hm-intro-ink{fill:none;stroke:#a06a4d;stroke-width:8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100;animation:hm-intro-draw 4.8s cubic-bezier(.35,.05,.3,.9) forwards}
 #hm-brand-intro .hm-intro-monogram{stroke-width:10}
@@ -32,5 +30,5 @@ html.hm-intro-active .navbar .logo-mark{visibility:hidden}
 @keyframes hm-intro-light-c{0%,63%{stroke-dashoffset:110;opacity:0}66%{stroke-dashoffset:90;opacity:.55}82%{stroke-dashoffset:-85;opacity:.55}87%,100%{stroke-dashoffset:-110;opacity:0}}
 @keyframes hm-intro-edge{0%,50%{stroke-dashoffset:0;opacity:0}55%{opacity:.6}84%{stroke-dashoffset:-100;opacity:.6}88%,100%{stroke-dashoffset:-100;opacity:0}}
 @keyframes hm-intro-dot{0%,65%,100%{opacity:.2;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
-@media(max-width:600px){#hm-brand-intro svg{width:250px;height:250px}#hm-brand-intro .hm-intro-skip{right:18px;bottom:max(18px,env(safe-area-inset-bottom))}}
+@media(max-width:600px){#hm-brand-intro svg{width:250px;height:250px}}
 @media(prefers-reduced-motion:reduce){html.hm-intro-pending::after{display:none}#hm-brand-intro *{animation:none!important}}
