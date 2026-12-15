@@ -53,7 +53,7 @@ html:not(.hm-auth-locked) #hm-auth-gate{display:none!important}
     <p>與原本 HM 管理後台使用同一套 Google 登入與管理員帳號。</p>
     <button type="button" class="hm-auth-btn" id="hm-google-login" disabled>使用 Google 帳號登入</button>
     <p id="hm-auth-status" role="status" aria-live="polite">正在檢查登入狀態…</p>
-    <p class="hm-auth-note">測試版資料仍保存在本機瀏覽器，尚未建立伺服器端資料保護。請勿輸入機密批發價。</p>
+    <p class="hm-auth-note">報價資料存放在 HM 的 Firebase 雲端，只有 HM 管理員帳號能讀取與修改（由 Firestore 安全規則限制）。</p>
   </div>
 </section>
 <noscript><p style="text-align:center;padding:20px">需要啟用 JavaScript 才能進行 Google 登入。</p></noscript>
@@ -70,7 +70,7 @@ html:not(.hm-auth-locked) #hm-auth-gate{display:none!important}
 </aside>
 <main class="main">
   <header class="topbar"><div><div class="eyebrow">SOURCING / MARKET BENCHMARK</div><h1 id="pageTitle">批發進口價 × 台灣行情</h1><p id="pageSub" class="subheading">整理進口報價、比較落地成本，讓下一次採購決策有跡可循。</p></div><div class="top-actions"><span id="hm-auth-user" aria-label="登入的管理員"></span><button class="btn" type="button" id="hm-logout">登出</button><button class="btn" type="button" id="exportBtn">⇩ 匯出資料</button><button class="btn primary" id="addBtn" type="button">＋ 新增比價</button></div></header>
-  <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 4h.01"/></svg><div><strong>目前為安全預覽版。</strong> 本版使用 HM 原本的 Firebase Google 管理員登入，資料獨立儲存於 wholesale_quotes_v1。若 Firestore 安全規則尚未部署，系統會阻止讀寫，避免誤存。BOT 目前只能由管理員匯入 JSON，不開放自動帳號寫入。</div></div>
+  <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 4h.01"/></svg><div><strong>僅限 HM 管理員。</strong> 本頁使用 HM 原本的 Firebase Google 管理員登入，報價獨立存放在雲端集合 wholesale_quotes_v1，Firestore 安全規則只允許 HM 管理員帳號讀寫，可跨裝置同步。BOT 目前只能由管理員匯入 JSON，不開放自動帳號寫入。</div></div>
   <section class="view" id="view-overview">
     <div class="stats">
       <article class="stat"><span class="label">追蹤中的報價</span><strong class="num" id="statTotal">0</strong><div class="foot">所有已建立的比價個體</div></article>
@@ -100,7 +100,7 @@ html:not(.hm-auth-locked) #hm-auth-gate{display:none!important}
     </div></div>
   </section>
   <section class="panel list-panel" id="quickTablePanel"><div class="tabletools"><div class="tablist" id="tabs" role="tablist" aria-label="比價資料篩選"><button type="button" class="active" data-tab="all" role="tab" aria-selected="true">全部 <span id="tabCountAll"></span></button><button type="button" data-tab="watch" role="tab" aria-selected="false">值得追蹤</button><button type="button" data-tab="pending" role="tab" aria-selected="false">待核對</button><button type="button" data-tab="purchased" role="tab" aria-selected="false">已購入</button></div><div class="controls"><label class="searchbox"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="搜尋品系、廠商、編號" aria-label="搜尋比價資料"></label><select id="sort" aria-label="排序方式"><option value="updated">最近更新</option><option value="spread">價差最高</option><option value="cost">落地成本最低</option><option value="name">品系 A-Z</option></select></div></div><div class="tablewrap"><table><thead><tr><th>個體 / 品系</th><th>供應商</th><th>進口報價</th><th>落地成本試算</th><th>台灣參考價</th><th>預估價差</th><th>狀態</th><th>操作</th></tr></thead><tbody id="recordRows"></tbody></table></div><div class="tablefooter"><span id="rowCount">顯示 0 筆</span><span>價格為人工／BOT 提供的紀錄，不是即時行情</span></div></section>
-  <p class="reportnote"><b>HM.PYTHONS · PRIVATE WORKSPACE</b>本頁沒有從官網或後台導覽連入，也沒有自動發布價格。資料在你的瀏覽器內，清除網站資料會一併移除。</p>
+  <p class="reportnote"><b>HM.PYTHONS · PRIVATE WORKSPACE</b>本頁沒有從官網或後台導覽連入，也沒有自動發布價格。報價存放在 HM 的 Firebase 雲端，只有 HM 管理員能讀寫；清除瀏覽器資料不會刪除雲端報價。</p>
 </main>
 </div>
 <dialog class="modal" id="editDialog" aria-labelledby="dialogTitle"><div class="modalinner"><header class="modalhead"><div><div class="eyebrow">SOURCING RECORD</div><h2 id="dialogTitle">新增比價紀錄</h2></div><button type="button" class="close" id="closeDialog" aria-label="關閉">×</button></header>

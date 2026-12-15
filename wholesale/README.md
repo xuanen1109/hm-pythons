@@ -1,4 +1,6 @@
-# HM.PYTHONS｜批發進口價後台（Firestore 接入候選版）
+# HM.PYTHONS｜批發進口價後台（Firestore 版）
+
+> 目前狀態（2026-12-15，T-0050）：`wholesale_quotes_v1` 的 Firestore 規則已在 `hm-pythons-5ecff` 發布，只允許 Email 已驗證的 HM 管理員讀寫。發布前已備份原規則、用 Firestore 模擬器比對改前改後（原有集合權限不變），發布後在正式站用虛構資料測過新增、重新整理、編輯、刪除。下方「必做的 Firebase 安全配置」保留為之後修改規則時的流程。
 
 網址路徑 `/wholesale/`，**官網與既有管理後台都不新增導覽入口**。使用 HM 原本 Google Firebase 專案 `hm-pythons-5ecff`，並核對與 `admin-modules/catalog.mjs` 相同的管理員 Email 名單。
 
@@ -11,7 +13,7 @@
 
 ## 必做的 Firebase 安全配置
 
-⚠️ 本 GitHub 專案未提供正式 Firestore rules 原始檔，而本工作環境也沒有讀取或部署目前 Firestore 規則的權限。**不能直接假設新集合受保護**；因此 GitHub 功能分支不應當成已經可以安全使用的線上環境。
+本 GitHub 專案不放正式 Firestore rules 原始檔。之後若要修改規則（例如管理員名單變更），照下列步驟做，**不可直接假設新集合受保護**。
 
 1. 在 Firebase 專案 `hm-pythons-5ecff` 的 Firestore Rules 讀取**完整現行規則**並備份。
 2. 把 `wholesale/firestore.rules.snippet` 中的 helper + `match /wholesale_quotes_v1/{quoteId}` 合入現有 `match /databases/{database}/documents`，保留所有既有 HM 規則。**不可覆蓋整份原規則。**
