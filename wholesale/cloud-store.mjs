@@ -38,8 +38,11 @@ export function connectWholesaleCloud(app, user, { onRecords, onError }) {
     pendingInitial = setTimeout(() => fail(new Error('Firestore 資料讀取逾時，請確認連線與權限規則')), 18000);
     try {
       unsubscribe = onSnapshot(collection(db, WHOLESALE_COLLECTION),
+        { includeMetadataChanges: true },
         snapshot => {
           if (current !== generation) return;
+          // Never unlock based on cached data alone. Confirm a server read.
+          if (snapshot.metadata?.fromCache !== false) return;
           const items = snapshot.docs.map(item => ({ ...item.data(), id: item.id }));
           onChange?.(items);
           if (!settled) {
