@@ -22,18 +22,24 @@ match /wholesale_quotes_v1/{quoteId} {
   allow get, list: if isHmWholesaleAdmin();
   allow create, update: if isHmWholesaleAdmin()
     && request.resource.data.keys().hasOnly([
-      'id','code','morph','supplier','rank','sex','year',
-      'wholesaleUsd','fx','taxPercent','freightNtd','otherNtd',
-      'taiwanNtd','status','source','sourceUrl','notes',
-      'createdAt','updatedAt'
+      'id','code','country','species','morph','spec','sex','year','supplier','rank',
+      'currency','wholesaleAmount','wholesaleUsd','fx','fxDate',
+      'taxPercent','freightNtd','otherNtd','taiwanNtd',
+      'status','source','sourceUrl','notes','createdAt','updatedAt'
     ])
     && request.resource.data.id == quoteId
     && request.resource.data.morph is string
     && request.resource.data.morph.size() > 0
     && request.resource.data.morph.size() <= 120
-    && request.resource.data.wholesaleUsd is number
-    && request.resource.data.wholesaleUsd >= 0
-    && request.resource.data.wholesaleUsd <= 100000000
+    // New format: wholesaleAmount in any currency. Old format: wholesaleUsd only.
+    && (('wholesaleAmount' in request.resource.data && request.resource.data.wholesaleAmount is number && request.resource.data.wholesaleAmount >= 0 && request.resource.data.wholesaleAmount <= 100000000)
+        || (!('wholesaleAmount' in request.resource.data) && request.resource.data.wholesaleUsd is number && request.resource.data.wholesaleUsd >= 0 && request.resource.data.wholesaleUsd <= 100000000))
+    && (!('wholesaleUsd' in request.resource.data) || (request.resource.data.wholesaleUsd is number && request.resource.data.wholesaleUsd >= 0 && request.resource.data.wholesaleUsd <= 100000000))
+    && (!('currency' in request.resource.data) || (request.resource.data.currency is string && request.resource.data.currency.matches('^[A-Z]{3}$')))
+    && (!('country' in request.resource.data) || (request.resource.data.country is string && request.resource.data.country.size() <= 40))
+    && (!('species' in request.resource.data) || (request.resource.data.species is string && request.resource.data.species.size() <= 60))
+    && (!('spec' in request.resource.data) || (request.resource.data.spec is string && request.resource.data.spec.size() <= 60))
+    && (!('fxDate' in request.resource.data) || (request.resource.data.fxDate is string && request.resource.data.fxDate.size() <= 40))
     && request.resource.data.fx is number
     && request.resource.data.fx > 0
     && request.resource.data.fx <= 100000000
