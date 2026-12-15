@@ -33,7 +33,8 @@ let appStarted = false;
 let rejectingUser = false;
 
 function isLineBrowser() {
-  return /Line\\/|\\bLIFF\\b/i.test(navigator.userAgent || '');
+  const ua = (navigator.userAgent || '').toLowerCase();
+  return ua.includes('line/') || ua.includes('liff');
 }
 function showGate(message, allowLogin = true) {
   root.classList.add('hm-auth-locked');
