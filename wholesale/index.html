@@ -66,11 +66,11 @@ html:not(.hm-auth-locked) #hm-auth-gate{display:none!important}
     <button type="button" data-view="queue"><span class="ico">◷</span>待確認項目</button>
     <button type="button" data-view="bot"><span class="ico">⇩</span>BOT 資料匯入</button>
   </nav></div>
-  <div class="sidebottom"><b><i class="statuslight"></i> 獨立測試工作區</b><p>目前資料只保存在這台瀏覽器。本頁不會讀寫正式 HM 商品、銷售或 Firebase 資料。</p></div>
+  <div class="sidebottom"><b><i class="statuslight"></i> 獨立測試工作區</b><p>資料將由 HM 原 Firebase 的獨立 wholesale_quotes_v1 集合同步，不會修改原商品、銷售、繁殖資料。</p></div>
 </aside>
 <main class="main">
   <header class="topbar"><div><div class="eyebrow">SOURCING / MARKET BENCHMARK</div><h1 id="pageTitle">批發進口價 × 台灣行情</h1><p id="pageSub" class="subheading">整理進口報價、比較落地成本，讓下一次採購決策有跡可循。</p></div><div class="top-actions"><span id="hm-auth-user" aria-label="登入的管理員"></span><button class="btn" type="button" id="hm-logout">登出</button><button class="btn" type="button" id="exportBtn">⇩ 匯出資料</button><button class="btn primary" id="addBtn" type="button">＋ 新增比價</button></div></header>
-  <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 4h.01"/></svg><div><strong>目前為安全預覽版。</strong> 你提供的是 Windows 捷徑，無法直接取得原始網頁檔；這版先依「進口批發價 vs 台灣市價」重新設計。資料存於此瀏覽器，尚未連接 BOT 或正式後台，目前已使用 HM 後台管理員 Google 登入，但資料仍儲存在本機瀏覽器，尚無伺服器端機密資料保護。請勿輸入真實機密批發價、客戶資料。</div></div>
+  <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 4h.01"/></svg><div><strong>目前為安全預覽版。</strong> 本版使用 HM 原本的 Firebase Google 管理員登入，資料獨立儲存於 wholesale_quotes_v1。若 Firestore 安全規則尚未部署，系統會阻止讀寫，避免誤存。BOT 目前只能由管理員匯入 JSON，不開放自動帳號寫入。</div></div>
   <section class="view" id="view-overview">
     <div class="stats">
       <article class="stat"><span class="label">追蹤中的報價</span><strong class="num" id="statTotal">0</strong><div class="foot">所有已建立的比價個體</div></article>
@@ -90,13 +90,13 @@ html:not(.hm-auth-locked) #hm-auth-gate{display:none!important}
     <div id="queueTableMount"></div>
   </section>
   <section class="view" id="view-bot">
-    <div class="workspace"><div class="panel"><h2>讓 BOT 整理資料，最後由你確認</h2><p>這版先建立可匯入／匯出的資料格式。未來接上具備授權的後端 API 後，BOT 可以先寫入待確認資料，再由人員審核。<b>目前還沒有 BOT 自動寫入功能，也不會接受匿名網路寫入。</b></p>
+    <div class="workspace"><div class="panel"><h2>讓 BOT 整理資料，最後由你確認</h2><p>本版已接 HM Firebase 資料庫，管理員匯入的 JSON 會儲存到獨立報價集合。未來 BOT 若要透過 API 自動寫入，仍須先建立獨立後端權限與審核流程。<b>目前還沒有 BOT 自動寫入功能，也不會接受匿名網路寫入。</b></p>
       <div class="grid">
-        <div class="workbox"><h3>01｜匯入 BOT 產生的 JSON</h3><p>支援單筆物件、物件陣列，或 <code>{"records":[...]}</code> 格式。匯入時先標記為待確認，已存在相同 id 的紀錄會更新。</p><div class="buttons"><button class="btn" id="chooseImport" type="button">選擇 JSON 檔案</button><button class="btn" id="copyExample" type="button">複製範例格式</button></div></div>
+        <div class="workbox"><h3>01｜匯入 BOT 產生的 JSON</h3><p>支援單筆物件、物件陣列，或 <code>{"records":[...]}</code> 格式。匯入時先標記為待確認，已存在相同 id 的紀錄會更新。</p><div class="buttons"><button class="btn" id="chooseImport" type="button">選擇 JSON 檔案</button><button class="btn" id="copyExample" type="button">複製範例格式</button><button class="btn" id="restoreLocal" type="button">手動匯入舊版本機資料</button></div></div>
         <div class="workbox"><h3>02｜人工核對後再採用</h3><p>每筆可以保留來源網址、報價時間、供應商與備註，避免只看到數字卻不知道由誰提供。CSV 可提供同事檢視，JSON 可用來備份或交接。</p><div class="buttons"><button class="btn" id="exportJsonBot" type="button">匯出 JSON 備份</button><button class="btn" id="exportCsvBot" type="button">匯出 CSV</button></div></div>
       </div>
       <h3 style="margin:24px 0 8px;font-size:13px">欄位範例</h3><pre id="jsonSample" aria-label="BOT JSON 資料格式範例"></pre>
-      <div class="reportnote"><b>正式串接前：</b>需要 Firebase／伺服器端驗證、獨立資料集合、最小權限與操作紀錄。不能因為頁面沒放導覽入口，就把批發價視為受保護。</div>
+      <div class="reportnote"><b>雲端安全：</b>Firestore 規則必須先限定僅 HM 管理員可讀寫本集合；頁面登入畫面不是授權規則。BOT 自動寫入與審核 API 尚未開通。</div>
     </div></div>
   </section>
   <section class="panel list-panel" id="quickTablePanel"><div class="tabletools"><div class="tablist" id="tabs" role="tablist" aria-label="比價資料篩選"><button type="button" class="active" data-tab="all" role="tab" aria-selected="true">全部 <span id="tabCountAll"></span></button><button type="button" data-tab="watch" role="tab" aria-selected="false">值得追蹤</button><button type="button" data-tab="pending" role="tab" aria-selected="false">待核對</button><button type="button" data-tab="purchased" role="tab" aria-selected="false">已購入</button></div><div class="controls"><label class="searchbox"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="搜尋品系、廠商、編號" aria-label="搜尋比價資料"></label><select id="sort" aria-label="排序方式"><option value="updated">最近更新</option><option value="spread">價差最高</option><option value="cost">落地成本最低</option><option value="name">品系 A-Z</option></select></div></div><div class="tablewrap"><table><thead><tr><th>個體 / 品系</th><th>供應商</th><th>進口報價</th><th>落地成本試算</th><th>台灣參考價</th><th>預估價差</th><th>狀態</th><th>操作</th></tr></thead><tbody id="recordRows"></tbody></table></div><div class="tablefooter"><span id="rowCount">顯示 0 筆</span><span>價格為人工／BOT 提供的紀錄，不是即時行情</span></div></section>
@@ -127,7 +127,7 @@ html:not(.hm-auth-locked) #hm-auth-gate{display:none!important}
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
 'use strict';
-const KEY='hm-wholesale-draft-v1';
+const LEGACY_KEY='hm-wholesale-draft-v1';
 const EXAMPLE={id:'BOT-EXAMPLE-001',code:'FP2026-001',morph:'Super OD DG het Clown',supplier:'Example Breeder',rank:'',sex:'M',year:2026,wholesaleUsd:350,fx:32.5,taxPercent:15,freightNtd:700,otherNtd:300,taiwanNtd:16000,status:'pending',source:'bot',sourceUrl:'https://example.com/animal/001',notes:'示意資料，需人工核對來源'};
 const DEMOS=[
  {id:'DEMO-A',code:'TEST-001',morph:'Pastel OD Clown',supplier:'Demo Breeder A',rank:'Top 10',sex:'M',year:2026,wholesaleUsd:280,fx:32.5,taxPercent:15,freightNtd:800,otherNtd:350,taiwanNtd:15800,status:'watch',source:'manual',notes:'虛構示範資料，請勿作為真實行情'},
@@ -150,9 +150,10 @@ const spread=r=>hasMarket(r)?Number(r.taiwanNtd)-cost(r):null;
 const cleanUrl=s=>{try{const u=new URL(String(s||''));return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return ''}};
 const iso=()=>new Date().toISOString();
 const demo=()=>DEMOS.map(r=>({...r,sourceUrl:'',createdAt:iso(),updatedAt:iso()}));
-let records=readRecords(), currentView='overview',currentTab='all',queryText='';
-function readRecords(){try{const x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x))return x;}catch{}return demo()}
-function store(){try{localStorage.setItem(KEY,JSON.stringify(records));return true}catch(e){alert('本機儲存失敗，請先匯出備份：'+e.message);return false}}
+let records=[], currentView='overview',currentTab='all',queryText='',uiInitialized=false;
+window.__hmWholesaleSetRecords = next => { records=Array.isArray(next)?next:[]; if(uiInitialized)render(); };
+window.__hmWholesaleClear = () => {records=[];if(uiInitialized)render();};
+function legacyRecords(){try {const v=JSON.parse(localStorage.getItem(LEGACY_KEY));return Array.isArray(v)?v:[]}catch{return []}}
 function normalize(x,{mode='import'}={}){
   if(!x||typeof x!=='object'||Array.isArray(x))throw Error('格式不是資料物件');
   const obj={};for(const f of SCHEMA_FIELDS){if(x[f]!==undefined)obj[f]=x[f]}
@@ -195,13 +196,60 @@ function openEditor(id){
  updateFormPreview();$('editDialog').showModal();setTimeout(()=>$('formMorph').focus(),50);
 }
 function updateFormPreview(){const f=$('recordForm'),field=x=>f.elements.namedItem(x)?.value??'',r={wholesaleUsd:field('wholesaleUsd'),fx:field('fx'),taxPercent:field('taxPercent'),freightNtd:field('freightNtd'),otherNtd:field('otherNtd'),taiwanNtd:field('taiwanNtd')};let c=cost(r);$('formPreviewCost').textContent=Number.isFinite(c)?twd(c):'數值有誤';$('formPreviewSpread').textContent=field('taiwanNtd')!==''&&Number.isFinite(c)?(Number(field('taiwanNtd'))-c>=0?'+':'')+twd(Number(field('taiwanNtd'))-c):'尚未填參考價'}
-function saveForm(e){e.preventDefault();const f=e.target,source=Object.fromEntries(new FormData(f).entries());const old=records.find(x=>x.id===source.id);source.id=old?.id||crypto.randomUUID();source.createdAt=old?.createdAt||iso();try{const r=normalize(source,{mode:'manual'});if(old){records=records.map(x=>x.id===old.id?r:x)}else records.unshift(r);if(!store())return;$('editDialog').close();render();toast('已儲存在這台瀏覽器')}catch(err){$('formError').textContent=err.message}}
-function removeRecord(){const id=$('recordId').value;if(!id)return;const r=records.find(x=>x.id===id);if(!r||!confirm(`確定刪除「${r.morph}」？此動作不會保留復原紀錄。`))return;records=records.filter(x=>x.id!==id);if(!store())return;$('editDialog').close();render();toast('已刪除紀錄')}
+async function saveForm(e){
+ e.preventDefault();const f=e.target,source=Object.fromEntries(new FormData(f).entries());
+ const old=records.find(x=>x.id===source.id);source.id=old?.id||crypto.randomUUID();source.createdAt=old?.createdAt||iso();
+ const submit=f.querySelector('button[type="submit"]');submit.disabled=true;
+ try{
+  const r=normalize(source,{mode:'manual'});
+  await window.__hmWholesaleCloud.save(r);
+  $('editDialog').close();
+  toast('已寫入 HM Firebase，正在同步');
+ }catch(err){$('formError').textContent='雲端儲存失敗：'+(err?.message||err);}
+ finally {submit.disabled=false}
+}
+async function removeRecord(){
+ const id=$('recordId').value;if(!id)return;const r=records.find(x=>x.id===id);
+ if(!r||!confirm(`確定刪除「${r.morph}」？此動作不會保留復原紀錄。`))return;
+ $('deleteRecord').disabled=true;
+ try {await window.__hmWholesaleCloud.remove(id);$('editDialog').close();toast('已從雲端刪除紀錄')}
+ catch(err){$('formError').textContent='刪除失敗：'+(err?.message||err)}
+ finally{$('deleteRecord').disabled=false}
+}
 function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function download(name,body,type){const url=URL.createObjectURL(new Blob([body],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 function exportJSON(){download('HM-wholesale-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({version:1,exportedAt:iso(),records},null,2),'application/json;charset=utf-8')}
 function exportCSV(){const headers=['id','code','morph','supplier','rank','sex','year','wholesaleUsd','fx','taxPercent','freightNtd','otherNtd','landedNtd','taiwanNtd','spreadNtd','status','source','sourceUrl','notes','updatedAt'];const lines=[headers.map(csvCell).join(','),...records.map(r=>headers.map(k=>csvCell(k==='landedNtd'?cost(r):k==='spreadNtd'?spread(r):r[k])).join(','))];download('HM-wholesale-'+new Date().toISOString().slice(0,10)+'.csv','\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8')}
-async function importFile(file){if(!file)return;if(file.size>2000000){alert('一次最多匯入 2 MB 的 JSON');return}try{const raw=JSON.parse(await file.text());const arr=Array.isArray(raw)?raw:Array.isArray(raw.records)?raw.records:[raw];if(!arr.length||arr.length>1000)throw Error('每次須匯入 1–1000 筆紀錄');const updated=[];const normalized=arr.map((r,i)=>{try{const x=normalize(r);x.status='pending';x.source=r.source==='bot'?'bot':'import';return x}catch(e){throw Error(`第 ${i+1} 筆：${e.message}`)}});if(!confirm(`將匯入 ${normalized.length} 筆資料，已有相同 id 的紀錄會被更新，所有匯入紀錄都標記「待核對」。是否繼續？`))return;let map=new Map(records.map(r=>[r.id,r]));for(const r of normalized){map.set(r.id,{...r,createdAt:map.get(r.id)?.createdAt||r.createdAt});updated.push(r)}if(map.size>10000)throw Error('資料超過單機 10,000 筆上限');records=[...map.values()];if(!store())return;render();toast(`匯入 ${updated.length} 筆完成，請人工核對`)}catch(e){alert('匯入失敗：'+e.message)}}
+async function importRecords(arr,label='JSON'){
+ if(!Array.isArray(arr)||arr.length<1||arr.length>1000)throw Error('每次須匯入 1–1000 筆紀錄');
+ const normalized=arr.map((row,i)=>{
+  try{
+   const x=normalize(row);
+   if(!/^[A-Za-z0-9_-]{1,130}$/.test(x.id))throw Error('ID 只能包含英數、底線及連字號');
+   x.status='pending';x.source=row.source==='bot'?'bot':'import';
+   x.createdAt=records.find(y=>y.id===x.id)?.createdAt||x.createdAt;
+   return x;
+  }catch(error){throw Error(`第 ${i+1} 筆：${error.message}`)}
+ });
+ if(!confirm(`將匯入 ${normalized.length} 筆${label}資料至 HM Firebase；相同 ID 會覆蓋，狀態一律改成待核對。是否繼續？`))return;
+ const completed=await window.__hmWholesaleCloud.importMany(normalized);
+ toast(`已寫入雲端 ${completed} 筆，請人工核對`);
+}
+async function importFile(file){
+ if(!file)return;if(file.size>2000000){alert('一次最多匯入 2 MB 的 JSON');return}
+ try{
+  const raw=JSON.parse(await file.text());
+  const arr=Array.isArray(raw)?raw:Array.isArray(raw.records)?raw.records:[raw];
+  await importRecords(arr,'JSON');
+ }catch(error){alert('雲端匯入失敗：'+error.message)}
+}
+async function restoreLocal(){
+ const old=legacyRecords();
+ if(!old.length){toast('此瀏覽器沒有舊版報價資料');return}
+ if(!confirm(`找到本機舊資料 ${old.length} 筆（可能包含示範資料），確認後才會上傳 Firebase，是否繼續？`))return;
+ try{await importRecords(old,'舊版本機')}
+ catch(error){alert('舊版資料匯入失敗：'+error.message)}
+}
 let toastTimer;function toast(msg){clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2800)}
 function init(){
  $('jsonSample').textContent=JSON.stringify(EXAMPLE,null,2);
@@ -211,13 +259,14 @@ function init(){
  $('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;currentTab=b.dataset.tab;updateTabs();render()});
  $('search').addEventListener('input',e=>{queryText=e.target.value.trim();render()});$('sort').addEventListener('change',render);
  $('exportBtn').addEventListener('click',exportCSV);$('exportJsonBot').addEventListener('click',exportJSON);$('exportCsvBot').addEventListener('click',exportCSV);
+ $('restoreLocal').addEventListener('click',restoreLocal);
  $('chooseImport').addEventListener('click',()=>$('importInput').click());$('importInput').addEventListener('change',async e=>{await importFile(e.target.files[0]);e.target.value='' });
  $('copyExample').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(EXAMPLE,null,2));toast('已複製 JSON 範例')}catch{toast('無法使用剪貼簿，請從下方格式複製')}});
  $('editDialog').addEventListener('click',e=>{if(e.target===$('editDialog'))$('editDialog').close()});
  switchView('overview');
 }
 // Start rendering only after Firebase confirms an authorized admin session.
-window.__hmWholesaleBoot = init;
+window.__hmWholesaleBoot = () => {if(uiInitialized)return;uiInitialized=true;init()};
 </script>
 <script type="module">
   import('./auth.mjs').catch(error => {

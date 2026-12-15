@@ -1,0 +1,43 @@
+// ADD THIS BLOCK INSIDE THE EXISTING
+// match /databases/{database}/documents { ... }
+// Do not replace the whole Firestore rules file. Keep all existing HM rules.
+//
+// Read permissions are restricted to the same verified Google admin emails as
+// admin-modules/catalog.mjs (source list). This is server-side authorization.
+// IMPORTANT: check for existing overlapping wildcard "allow" grants; Firestore
+// rules are ORed and an old public wildcard can defeat this restriction.
+function isHmWholesaleAdmin() {
+  return request.auth != null
+      && request.auth.token.email_verified == true
+      && request.auth.token.email in [
+        'jim540888894@gmail.com',
+        'neilchen03@gmail.com',
+        'lin19880209@gmail.com',
+        'huangxianen614@gmail.com',
+        'a128434363@gmail.com'
+      ];
+}
+
+match /wholesale_quotes_v1/{quoteId} {
+  allow get, list: if isHmWholesaleAdmin();
+  allow create, update: if isHmWholesaleAdmin()
+    && request.resource.data.keys().hasOnly([
+      'id','code','morph','supplier','rank','sex','year',
+      'wholesaleUsd','fx','taxPercent','freightNtd','otherNtd',
+      'taiwanNtd','status','source','sourceUrl','notes',
+      'createdAt','updatedAt'
+    ])
+    && request.resource.data.id == quoteId
+    && request.resource.data.morph is string
+    && request.resource.data.morph.size() > 0
+    && request.resource.data.morph.size() <= 120
+    && request.resource.data.wholesaleUsd is number
+    && request.resource.data.wholesaleUsd >= 0
+    && request.resource.data.wholesaleUsd <= 100000000
+    && request.resource.data.fx is number
+    && request.resource.data.fx > 0
+    && request.resource.data.fx <= 100000000
+    && request.resource.data.status in ['pending','watch','quote','purchased','skip']
+    && request.resource.data.source in ['manual','bot','import'];
+  allow delete: if isHmWholesaleAdmin();
+}

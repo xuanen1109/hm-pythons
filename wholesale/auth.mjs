@@ -1,10 +1,13 @@
 // HM wholesale preview: reuse the existing admin Firebase Google sign-in.
-// UI gate ONLY. The static HTML and browser localStorage are not protected by this module.
-// Never use this as authorization for a server API or BOT writes.
+// Authentication gate is not server authorization. Firestore rules must restrict wholesale_quotes_v1.
 import {
   initializeApp, getAuth, GoogleAuthProvider, onAuthStateChanged,
   signInWithPopup, signOut
 } from '../admin-modules/firebase-bridge.mjs';
+import {
+  connectWholesaleCloud, disconnectWholesaleCloud, saveWholesaleQuote,
+  removeWholesaleQuote, importWholesaleQuotes
+} from './cloud-store.mjs';
 
 const ADMIN_EMAILS = new Set([
   'jim540888894@gmail.com',
@@ -31,12 +34,21 @@ const status = document.getElementById('hm-auth-status');
 const userLabel = document.getElementById('hm-auth-user');
 let appStarted = false;
 let rejectingUser = false;
+let connectingUid = null;
+let acceptedUid = null;
+let requestId = 0;
 
 function isLineBrowser() {
   const ua = (navigator.userAgent || '').toLowerCase();
   return ua.includes('line/') || ua.includes('liff');
 }
 function showGate(message, allowLogin = true) {
+  requestId++;
+  acceptedUid = null;
+  connectingUid = null;
+  window.__hmWholesaleCloud = null;
+  disconnectWholesaleCloud();
+  window.__hmWholesaleClear?.();
   root.classList.add('hm-auth-locked');
   status.textContent = message;
   signInButton.disabled = !allowLogin || isLineBrowser();
@@ -45,14 +57,45 @@ function showGate(message, allowLogin = true) {
   const dialog = document.getElementById('editDialog');
   if (dialog?.open) dialog.close();
 }
-function unlock(user) {
-  root.classList.remove('hm-auth-locked');
-  userLabel.textContent = user.displayName || user.email || '管理員';
-  signOutButton.disabled = false;
-  signInButton.disabled = false;
-  if (!appStarted) {
-    appStarted = true;
-    window.__hmWholesaleBoot?.();
+async function unlock(user) {
+  if (acceptedUid === user.uid && !root.classList.contains('hm-auth-locked')) return;
+  if (connectingUid === user.uid) return;
+  connectingUid = user.uid;
+  const currentRequest = ++requestId;
+  status.textContent = '正在讀取 HM Firebase 雲端報價…';
+  signInButton.disabled = true;
+  try {
+    await connectWholesaleCloud(app, user, {
+      onRecords: items => {
+        if (currentRequest !== requestId) return;
+        window.__hmWholesaleSetRecords?.(items);
+      },
+      onError: error => {
+        console.error('[HM wholesale] Firestore realtime read failed', error);
+        showGate('雲端同步中斷，無法安全讀取資料。請確認 Firestore 管理員規則已部署。', false);
+      }
+    });
+    if (currentRequest !== requestId || auth.currentUser?.uid !== user.uid) {
+      disconnectWholesaleCloud();
+      return;
+    }
+    acceptedUid = user.uid;
+    connectingUid = null;
+    window.__hmWholesaleCloud = {
+      save: saveWholesaleQuote, remove: removeWholesaleQuote, importMany: importWholesaleQuotes
+    };
+    root.classList.remove('hm-auth-locked');
+    userLabel.textContent = user.displayName || user.email || '管理員';
+    signOutButton.disabled = false;
+    signInButton.disabled = false;
+    if (!appStarted) {
+      appStarted = true;
+      window.__hmWholesaleBoot?.();
+    }
+  } catch (error) {
+    if (currentRequest !== requestId) return;
+    console.error('[HM wholesale] Firestore access unavailable', error);
+    showGate('Google 登入成功，但 Firebase 報價集合無法讀取。請先部署僅限管理員的 Firestore 規則。', false);
   }
 }
 signInButton.addEventListener('click', async () => {
@@ -86,7 +129,7 @@ if (isLineBrowser()) {
 onAuthStateChanged(auth, async user => {
   if (user && user.emailVerified && ADMIN_EMAILS.has((user.email || '').toLowerCase())) {
     rejectingUser = false;
-    unlock(user);
+    void unlock(user);
   } else if (user) {
     showGate('此 Google 帳號沒有 HM 管理員權限，請改用原本的後台管理員帳號。', false);
     if (!rejectingUser) {
