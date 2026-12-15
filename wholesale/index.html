@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" class="hm-auth-locked">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -27,9 +27,36 @@
 @media (max-width:1180px){.shell{grid-template-columns:202px minmax(0,1fr)}.main{padding:26px 22px 60px}.two-panels{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:720px){.shell{display:block}.sidebar{height:auto;min-height:0;position:relative;padding:12px 14px;gap:9px}.brand{padding:3px 4px}.brandmark{height:34px;width:34px;font-size:14px}.brand strong{font-size:13px}.nav-caption,.sidebottom{display:none}.nav{display:flex;overflow-x:auto;scrollbar-width:none}.nav button{flex:0 0 auto;font-size:11px;padding:9px 11px;gap:5px}.nav button .ico{font-size:13px;width:14px}.nav button.active:before{display:none}.main{padding:23px 15px 50px}.topbar{display:block}.top-actions{justify-content:flex-start;margin-top:17px}.top-actions .btn{padding:9px 12px}.stats{gap:9px}.stat{padding:16px}.stat .tag{display:none}.stat .num{font-size:22px}.two-panels{gap:10px}.panelhead{padding:17px}.tabletools{padding:12px;align-items:stretch}.tablist{width:100%;overflow-x:auto}.tablist button{padding:8px 9px;font-size:11px}.controls{width:100%}.searchbox{flex:1;min-width:140px}.controls select{min-height:40px}.workspace .panel{padding:16px}.workspace .grid{grid-template-columns:1fr}.formgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field.wide{grid-column:span 2}.modalinner{padding:17px}.notice{align-items:flex-start}.notice strong{white-space:normal}.modalactions{gap:6px}.previewcost{gap:14px}}
 @media (max-width:420px){.formgrid{grid-template-columns:1fr}.field.wide{grid-column:span 1}.field.full{grid-column:1}.stats{grid-template-columns:1fr 1fr}.stat .num{font-size:19px}.top-actions{gap:7px}.top-actions .btn{font-size:11px}.btn{font-size:11px}}
+
+/* Google sign-in gate: hides the local-data workspace until admin identity is verified. */
+html.hm-auth-locked .shell{display:none!important}
+#hm-auth-gate{min-height:100vh;min-height:100dvh;padding:24px;display:grid;place-items:center;background:linear-gradient(140deg,#14362f 0%,#152d2b 38%,#edf3e9 38.1%,#f7f8f5 100%)}
+html:not(.hm-auth-locked) #hm-auth-gate{display:none!important}
+.hm-auth-card{width:min(440px,100%);padding:36px 30px;background:white;border-radius:20px;box-shadow:0 25px 65px #0b281826;border:1px solid #dfe7df;text-align:center}
+.hm-auth-mark{width:57px;height:57px;display:grid;place-items:center;margin:0 auto 18px;background:#173d31;color:#fff;font-weight:900;letter-spacing:-2px;font-size:24px;border-radius:17px}
+.hm-auth-card h1{font-size:25px;line-height:1.3;margin:7px 0}
+.hm-auth-card p{color:#78867d;line-height:1.7;font-size:13px}
+.hm-auth-btn{width:100%;min-height:48px;margin:19px 0 3px;background:#1f7254;color:white;border:0;border-radius:12px;font-weight:750}
+.hm-auth-btn:disabled{opacity:.65}
+#hm-auth-status{min-height:42px;margin-bottom:0;color:#7b6349;font-size:12px}
+.hm-auth-note{border-top:1px solid #e4eae4;padding-top:17px;font-size:11px!important}
+#hm-auth-user{font-size:11px;color:#60796c;align-self:center;max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){.hm-auth-card{padding:29px 21px}.top-actions #hm-auth-user{display:none}}
 </style>
 </head>
 <body>
+<section id="hm-auth-gate" aria-labelledby="hm-auth-title">
+  <div class="hm-auth-card">
+    <div class="hm-auth-mark" aria-hidden="true">HM</div>
+    <div class="eyebrow">HM.PYTHONS / PRIVATE WORKSPACE</div>
+    <h1 id="hm-auth-title">批發進口價管理</h1>
+    <p>與原本 HM 管理後台使用同一套 Google 登入與管理員帳號。</p>
+    <button type="button" class="hm-auth-btn" id="hm-google-login" disabled>使用 Google 帳號登入</button>
+    <p id="hm-auth-status" role="status" aria-live="polite">正在檢查登入狀態…</p>
+    <p class="hm-auth-note">測試版資料仍保存在本機瀏覽器，尚未建立伺服器端資料保護。請勿輸入機密批發價。</p>
+  </div>
+</section>
+<noscript><p style="text-align:center;padding:20px">需要啟用 JavaScript 才能進行 Google 登入。</p></noscript>
 <div class="shell">
 <aside class="sidebar" aria-label="後台導覽">
   <div class="brand"><div class="brandmark" aria-hidden="true">HM</div><div><strong>HM.PYTHONS</strong><small>PRIVATE INTELLIGENCE</small></div></div>
@@ -42,8 +69,8 @@
   <div class="sidebottom"><b><i class="statuslight"></i> 獨立測試工作區</b><p>目前資料只保存在這台瀏覽器。本頁不會讀寫正式 HM 商品、銷售或 Firebase 資料。</p></div>
 </aside>
 <main class="main">
-  <header class="topbar"><div><div class="eyebrow">SOURCING / MARKET BENCHMARK</div><h1 id="pageTitle">批發進口價 × 台灣行情</h1><p id="pageSub" class="subheading">整理進口報價、比較落地成本，讓下一次採購決策有跡可循。</p></div><div class="top-actions"><button class="btn" type="button" id="exportBtn">⇩ 匯出資料</button><button class="btn primary" id="addBtn" type="button">＋ 新增比價</button></div></header>
-  <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 4h.01"/></svg><div><strong>目前為安全預覽版。</strong> 你提供的是 Windows 捷徑，無法直接取得原始網頁檔；這版先依「進口批發價 vs 台灣市價」重新設計。資料存於此瀏覽器，尚未連接 BOT 或正式後台，此公開測試頁尚未設定登入驗證，請勿輸入真實批發價、客戶資料或商業機密。</div></div>
+  <header class="topbar"><div><div class="eyebrow">SOURCING / MARKET BENCHMARK</div><h1 id="pageTitle">批發進口價 × 台灣行情</h1><p id="pageSub" class="subheading">整理進口報價、比較落地成本，讓下一次採購決策有跡可循。</p></div><div class="top-actions"><span id="hm-auth-user" aria-label="登入的管理員"></span><button class="btn" type="button" id="hm-logout">登出</button><button class="btn" type="button" id="exportBtn">⇩ 匯出資料</button><button class="btn primary" id="addBtn" type="button">＋ 新增比價</button></div></header>
+  <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 4h.01"/></svg><div><strong>目前為安全預覽版。</strong> 你提供的是 Windows 捷徑，無法直接取得原始網頁檔；這版先依「進口批發價 vs 台灣市價」重新設計。資料存於此瀏覽器，尚未連接 BOT 或正式後台，目前已使用 HM 後台管理員 Google 登入，但資料仍儲存在本機瀏覽器，尚無伺服器端機密資料保護。請勿輸入真實機密批發價、客戶資料。</div></div>
   <section class="view" id="view-overview">
     <div class="stats">
       <article class="stat"><span class="label">追蹤中的報價</span><strong class="num" id="statTotal">0</strong><div class="foot">所有已建立的比價個體</div></article>
@@ -189,7 +216,15 @@ function init(){
  $('editDialog').addEventListener('click',e=>{if(e.target===$('editDialog'))$('editDialog').close()});
  switchView('overview');
 }
-init();
+// Start rendering only after Firebase confirms an authorized admin session.
+window.__hmWholesaleBoot = init;
+</script>
+<script type="module">
+  import('./auth.mjs').catch(error => {
+    console.error('[HM wholesale] Cannot initialize login', error);
+    const status = document.getElementById('hm-auth-status');
+    if (status) status.textContent = '登入服務載入失敗，請重新整理後重試。';
+  });
 </script>
 </body>
 </html>
