@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta name="color-scheme" content="light">
+<title>HM.PYTHONS | 採購情報台（測試版）</title>
+<style>
+:root{--ink:#1d2829;--ink2:#384345;--muted:#84908d;--line:#dfe5e1;--paper:#f7f8f5;--white:#fff;--green:#20715d;--green2:#edf6f0;--amber:#bb762c;--amber2:#fff5e8;--red:#b44845;--red2:#fbeeed;--radius:16px;--shadow:0 10px 30px #17231b0c;font-family:Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-size:14px}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}a{color:inherit}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #7ac8ae;outline-offset:2px}
+.shell{min-height:100vh;display:grid;grid-template-columns:238px minmax(0,1fr)}
+.sidebar{background:#152d2b;color:#e9f4ed;padding:27px 17px;min-height:100vh;display:flex;flex-direction:column;gap:30px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:12px;align-items:center;padding:4px 10px}.brandmark{width:40px;height:40px;border:1px solid #6a9986;border-radius:13px;display:grid;place-items:center;color:#daf0df;font-weight:900;font-size:18px;letter-spacing:-2px}.brand strong{display:block;font-size:15px;letter-spacing:.045em}.brand small{display:block;color:#9fbcb1;font-size:11px;margin-top:4px;letter-spacing:.08em}
+.nav-caption{font-size:10px;color:#9db4ac;margin:0 0 9px 12px;letter-spacing:.16em;font-weight:800}.nav{display:grid;gap:5px}.nav button{width:100%;border:0;background:none;color:#aec6bd;padding:12px;border-radius:11px;text-align:left;display:flex;align-items:center;gap:12px;font-weight:650}.nav button .ico{font-size:17px;width:21px;text-align:center}.nav button.active,.nav button:hover{background:#294a42;color:white}.nav button.active:before{content:"";width:3px;height:24px;border-radius:3px;background:#bce5d1;margin:-4px -5px -4px -7px}
+.sidebottom{margin-top:auto;border:1px solid #48615b;border-radius:13px;padding:15px 12px;color:#c7dacf;background:#203b34}.sidebottom b{font-size:12px;display:block}.sidebottom p{font-size:11px;line-height:1.6;margin:7px 0 0;color:#a6c3b8}.sidebottom .statuslight{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:#d6b46b}
+.main{padding:34px min(3.3vw,46px) 80px;min-width:0;max-width:1770px;width:100%;margin:0 auto}
+.topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:15px}.eyebrow{letter-spacing:.13em;font-size:11px;font-weight:900;color:var(--green);text-transform:uppercase;margin-bottom:10px}h1{font-size:clamp(24px,2.3vw,34px);letter-spacing:-.035em;line-height:1.2;margin:0;font-weight:790}.subheading{color:#73817d;margin:12px 0 0;font-size:13px;line-height:1.65}.top-actions{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end}.btn{border-radius:10px;border:1px solid var(--line);background:white;display:inline-flex;align-items:center;gap:7px;justify-content:center;padding:10px 14px;font-weight:750;font-size:12px;min-height:40px;white-space:nowrap}.btn:hover{border-color:#8fb2a4;background:#f8fbf8}.btn.primary{background:var(--green);border-color:var(--green);color:white}.btn.primary:hover{background:#195a49}.btn.ghost{background:transparent}.btn.warning{color:var(--red)}.btn.small{padding:6px 9px;min-height:30px;font-size:11px}.btn svg{width:15px;height:15px}
+.notice{display:flex;gap:11px;align-items:center;padding:12px 14px;border-radius:12px;margin:26px 0 20px;background:#fff6e9;color:#795323;border:1px solid #eddcbc;font-size:12px;line-height:1.65}.notice strong{white-space:nowrap}.notice svg{flex:none;width:18px;height:18px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:20px}.stat{border:1px solid var(--line);border-radius:var(--radius);background:white;padding:19px 20px;min-width:0;box-shadow:var(--shadow);position:relative;overflow:hidden}.stat:before{position:absolute;content:"";height:3px;width:60px;background:#78ac98;top:0;left:20px;border-radius:0 0 5px 5px}.stat.orange:before{background:#e4b177}.stat.red:before{background:#d29a9b}.stat .label{font-size:12px;color:#66716f;font-weight:670}.stat .num{display:block;font-size:clamp(21px,2.25vw,30px);letter-spacing:-.04em;margin-top:14px;font-weight:850;white-space:nowrap}.stat .foot{font-size:11px;color:#8a9690;margin-top:8px;line-height:1.5}.stat .tag{position:absolute;right:14px;top:16px;background:#edf6f0;border-radius:7px;font-size:10px;padding:4px 7px;color:#357e62}
+.two-panels{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,.85fr);gap:15px;margin-top:19px}.panel{border:1px solid var(--line);background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);min-width:0}.panelhead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:19px 21px;border-bottom:1px solid #edf0ed}.panelhead h2{font-size:15px;margin:0;letter-spacing:-.01em}.panelhead small{color:#82918b;font-size:11px}.opportunities{padding:2px 20px 13px}.oprow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:13px;padding:14px 2px;border-bottom:1px solid #eef0ed;align-items:center}.oprow:last-child{border-bottom:0}.oprow strong{display:block;font-weight:770;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.oprow small{display:block;font-size:11px;color:#89948f;margin-top:5px}.oprow .profit{font-size:16px;font-weight:850;color:var(--green);white-space:nowrap}.oprow .profit.neg{color:var(--red)}.hint{padding:0 21px 16px;color:#9aa4a0;font-size:11px;line-height:1.55}.stack{padding:20px 20px 23px;display:grid;gap:17px}.stackline{display:grid;gap:8px}.stackline .text{display:flex;justify-content:space-between;font-size:12px}.stackline .text span:last-child{font-weight:800}.track{background:#edf2ed;height:8px;border-radius:100px;overflow:hidden}.fill{background:#659582;height:100%;border-radius:100px}.fill.warn{background:#e4b06c}.fill.mute{background:#b2b9b2}
+.list-panel{margin-top:20px}.tabletools{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:15px 19px;flex-wrap:wrap}.tablist{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.tablist button{border:0;border-radius:9px;background:transparent;color:#74817b;padding:9px 12px;font-size:12px;font-weight:750}.tablist button.active{background:#eaf3ed;color:#1f7254}.tablist button span{font-weight:700;font-size:11px;opacity:.8;margin-left:5px}.controls{display:flex;gap:8px;flex-wrap:wrap}.searchbox{display:flex;align-items:center;gap:8px;background:#f7f9f6;border:1px solid #e1e8e3;border-radius:10px;padding:0 12px;min-width:190px}.searchbox input{background:transparent;border:0;outline:0;min-height:39px;width:100%;font-size:12px;color:#283a33}.searchbox svg{width:16px;height:16px;color:#899c91}.controls select{background:#fff;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:12px;max-width:170px}
+.tablewrap{overflow-x:auto;min-width:0}table{width:100%;border-collapse:collapse;min-width:910px}th{background:#f9faf7;text-align:left;color:#83918a;padding:13px 16px;font-size:11px;letter-spacing:.04em;font-weight:760;white-space:nowrap;border-top:1px solid #eef1ed;border-bottom:1px solid #eef1ed}td{padding:16px;border-bottom:1px solid #eff1ee;font-size:12px;vertical-align:middle;white-space:nowrap}tbody tr:hover{background:#fbfcfa}.itemname{font-weight:800;font-size:13px;max-width:270px;overflow:hidden;text-overflow:ellipsis}.itemmeta{color:#8c9b94;font-size:11px;margin-top:5px;display:flex;gap:6px}.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10px;background:#f1f4f0;padding:3px 6px;border-radius:5px}.money{font-variant-numeric:tabular-nums;font-weight:800}.money.pos{color:var(--green)}.money.neg{color:var(--red)}.tiny{color:#8b988f;font-size:11px;margin-top:5px;font-weight:500}.badge{display:inline-block;padding:5px 8px;border-radius:7px;background:#eff1ef;color:#64726b;font-weight:750;font-size:11px}.badge.green{background:#e6f5ed;color:#227459}.badge.blue{background:#eaf0fa;color:#41679d}.badge.amber{background:#fff2e1;color:#a87731}.badge.red{background:#fceceb;color:#b75b50}.source{color:#8b988f;font-size:10px;margin-top:5px}.tablefooter{padding:13px 19px;border-top:1px solid #f0f1ef;color:#89988d;font-size:11px;display:flex;justify-content:space-between;gap:10px}.empty{text-align:center;padding:30px;color:#89948f;font-size:12px;line-height:1.8}
+.minor{font-size:11px;color:#9aa6a0}.reportnote{display:flex;gap:9px;align-items:start;margin-top:14px;font-size:11px;color:#96a39b;line-height:1.7}.reportnote b{color:#596961}
+.view[hidden]{display:none!important}.workspace{margin-top:20px}.workspace .panel{padding:24px}.workspace h2{margin:0 0 8px;font-size:20px}.workspace p{color:#72817a;font-size:13px;line-height:1.8}.workspace code{background:#f2f6f2;padding:3px 6px;border-radius:6px}.workspace pre{white-space:pre-wrap;word-break:break-all;background:#152d2b;color:#dcece2;padding:19px;border-radius:12px;line-height:1.6;overflow:auto;font-size:12px}.workspace .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.workbox{padding:18px;border:1px solid var(--line);border-radius:14px}.workbox h3{font-size:14px;margin:0 0 8px}.workbox p{margin:8px 0 14px;font-size:12px}.workbox .buttons{display:flex;gap:8px;flex-wrap:wrap}
+.modal{border:0;border-radius:18px;padding:0;box-shadow:0 25px 85px #14272040;width:min(94vw,740px);max-height:92vh;color:var(--ink)}.modal::backdrop{background:#102523aa;backdrop-filter:blur(3px)}.modalinner{padding:23px 26px}.modalhead{display:flex;align-items:flex-start;justify-content:space-between;border-bottom:1px solid #e8eee8;padding-bottom:17px}.modalhead h2{font-size:22px;margin:3px 0 0}.close{border:0;background:#f3f6f2;border-radius:9px;width:32px;height:32px;font-size:22px;color:#60756c}.formgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:21px}.field{display:grid;gap:7px}.field.wide{grid-column:span 2}.field.full{grid-column:1/-1}.field span{color:#64756b;font-size:11px;font-weight:800}.field input,.field select,.field textarea{border:1px solid #dce4dc;border-radius:9px;padding:10px 11px;background:#fcfdfa;color:#1d2c24;min-width:0;width:100%;font-size:13px;min-height:42px}.field textarea{resize:vertical;min-height:70px}.field small{color:#a0aba4;font-size:10px}.field input:focus,.field select:focus,.field textarea:focus{outline:2px solid #8fcab5;border-color:#499a7c}.modalactions{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e8eee8;padding-top:18px;margin-top:21px}.previewcost{margin-top:18px;background:#edf5ef;border-radius:11px;padding:13px 16px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}.previewcost span{font-size:11px;color:#64816f}.previewcost b{display:block;margin-top:5px;font-size:16px;color:#1b6650}.error{color:var(--red);font-weight:760;font-size:12px;min-height:0}.toast{position:fixed;bottom:25px;right:28px;background:#183c30;color:#fff;padding:12px 17px;box-shadow:0 8px 35px #0003;border-radius:11px;font-weight:650;font-size:12px;z-index:999;max-width:400px}.toast[hidden]{display:none}.hidden{display:none!important}
+@media (max-width:1180px){.shell{grid-template-columns:202px minmax(0,1fr)}.main{padding:26px 22px 60px}.two-panels{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){.shell{display:block}.sidebar{height:auto;min-height:0;position:relative;padding:12px 14px;gap:9px}.brand{padding:3px 4px}.brandmark{height:34px;width:34px;font-size:14px}.brand strong{font-size:13px}.nav-caption,.sidebottom{display:none}.nav{display:flex;overflow-x:auto;scrollbar-width:none}.nav button{flex:0 0 auto;font-size:11px;padding:9px 11px;gap:5px}.nav button .ico{font-size:13px;width:14px}.nav button.active:before{display:none}.main{padding:23px 15px 50px}.topbar{display:block}.top-actions{justify-content:flex-start;margin-top:17px}.top-actions .btn{padding:9px 12px}.stats{gap:9px}.stat{padding:16px}.stat .tag{display:none}.stat .num{font-size:22px}.two-panels{gap:10px}.panelhead{padding:17px}.tabletools{padding:12px;align-items:stretch}.tablist{width:100%;overflow-x:auto}.tablist button{padding:8px 9px;font-size:11px}.controls{width:100%}.searchbox{flex:1;min-width:140px}.controls select{min-height:40px}.workspace .panel{padding:16px}.workspace .grid{grid-template-columns:1fr}.formgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field.wide{grid-column:span 2}.modalinner{padding:17px}.notice{align-items:flex-start}.notice strong{white-space:normal}.modalactions{gap:6px}.previewcost{gap:14px}}
+@media (max-width:420px){.formgrid{grid-template-columns:1fr}.field.wide{grid-column:span 1}.field.full{grid-column:1}.stats{grid-template-columns:1fr 1fr}.stat .num{font-size:19px}.top-actions{gap:7px}.top-actions .btn{font-size:11px}.btn{font-size:11px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar" aria-label="後台導覽">
+  <div class="brand"><div class="brandmark" aria-hidden="true">HM</div><div><strong>HM.PYTHONS</strong><small>PRIVATE INTELLIGENCE</small></div></div>
+  <div><div class="nav-caption">採購分析中心</div><nav class="nav" id="mainNav">
+    <button type="button" data-view="overview" class="active"><span class="ico">◫</span>市場總覽</button>
+    <button type="button" data-view="records"><span class="ico">▤</span>進口比價清單</button>
+    <button type="button" data-view="queue"><span class="ico">◷</span>待確認項目</button>
+    <button type="button" data-view="bot"><span class="ico">⇩</span>BOT 資料匯入</button>
+  </nav></div>
+  <div class="sidebottom"><b><i class="statuslight"></i> 獨立測試工作區</b><p>目前資料只保存在這台瀏覽器。本頁不會讀寫正式 HM 商品、銷售或 Firebase 資料。</p></div>
+</aside>
+<main class="main">
+  <header class="topbar"><div><div class="eyebrow">SOURCING / MARKET BENCHMARK</div><h1 id="pageTitle">批發進口價 × 台灣行情</h1><p id="pageSub" class="subheading">整理進口報價、比較落地成本，讓下一次採購決策有跡可循。</p></div><div class="top-actions"><button class="btn" type="button" id="exportBtn">⇩ 匯出資料</button><button class="btn primary" id="addBtn" type="button">＋ 新增比價</button></div></header>
+  <div class="notice" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 21h20L12 3Z"/><path d="M12 9v5m0 4h.01"/></svg><div><strong>目前為安全預覽版。</strong> 你提供的是 Windows 捷徑，無法直接取得原始網頁檔；這版先依「進口批發價 vs 台灣市價」重新設計。資料存於此瀏覽器，尚未連接 BOT 或正式後台，此公開測試頁尚未設定登入驗證，請勿輸入真實批發價、客戶資料或商業機密。</div></div>
+  <section class="view" id="view-overview">
+    <div class="stats">
+      <article class="stat"><span class="label">追蹤中的報價</span><strong class="num" id="statTotal">0</strong><div class="foot">所有已建立的比價個體</div></article>
+      <article class="stat"><span class="label">有市場參考價</span><strong class="num" id="statPriced">0</strong><div class="foot">可比較落地成本的筆數</div></article>
+      <article class="stat orange"><span class="label">價差為正</span><strong class="num" id="statPositive">0</strong><div class="foot">不等於實際獲利，尚需驗證行情</div></article>
+      <article class="stat red"><span class="label">待核對／待補資料</span><strong class="num" id="statPending">0</strong><div class="foot">BOT 與人工皆可先列入待確認</div></article>
+    </div>
+    <div class="two-panels">
+      <section class="panel"><header class="panelhead"><h2>值得優先核對的報價</h2><small>依估算價差排序</small></header><div class="opportunities" id="opportunities"></div><p class="hint">估算價差＝台灣參考價－預估落地成本。比較值不包含市場成交可能性、稅務細節、折扣及售後成本。</p></section>
+      <section class="panel"><header class="panelhead"><h2>資料整理進度</h2><small>狀態分布</small></header><div class="stack" id="statusBars"></div></section>
+    </div>
+  </section>
+  <section class="view" id="view-records">
+    <div id="recordsTableMount"></div>
+  </section>
+  <section class="view" id="view-queue">
+    <div id="queueTableMount"></div>
+  </section>
+  <section class="view" id="view-bot">
+    <div class="workspace"><div class="panel"><h2>讓 BOT 整理資料，最後由你確認</h2><p>這版先建立可匯入／匯出的資料格式。未來接上具備授權的後端 API 後，BOT 可以先寫入待確認資料，再由人員審核。<b>目前還沒有 BOT 自動寫入功能，也不會接受匿名網路寫入。</b></p>
+      <div class="grid">
+        <div class="workbox"><h3>01｜匯入 BOT 產生的 JSON</h3><p>支援單筆物件、物件陣列，或 <code>{"records":[...]}</code> 格式。匯入時先標記為待確認，已存在相同 id 的紀錄會更新。</p><div class="buttons"><button class="btn" id="chooseImport" type="button">選擇 JSON 檔案</button><button class="btn" id="copyExample" type="button">複製範例格式</button></div></div>
+        <div class="workbox"><h3>02｜人工核對後再採用</h3><p>每筆可以保留來源網址、報價時間、供應商與備註，避免只看到數字卻不知道由誰提供。CSV 可提供同事檢視，JSON 可用來備份或交接。</p><div class="buttons"><button class="btn" id="exportJsonBot" type="button">匯出 JSON 備份</button><button class="btn" id="exportCsvBot" type="button">匯出 CSV</button></div></div>
+      </div>
+      <h3 style="margin:24px 0 8px;font-size:13px">欄位範例</h3><pre id="jsonSample" aria-label="BOT JSON 資料格式範例"></pre>
+      <div class="reportnote"><b>正式串接前：</b>需要 Firebase／伺服器端驗證、獨立資料集合、最小權限與操作紀錄。不能因為頁面沒放導覽入口，就把批發價視為受保護。</div>
+    </div></div>
+  </section>
+  <section class="panel list-panel" id="quickTablePanel"><div class="tabletools"><div class="tablist" id="tabs" role="tablist" aria-label="比價資料篩選"><button type="button" class="active" data-tab="all" role="tab" aria-selected="true">全部 <span id="tabCountAll"></span></button><button type="button" data-tab="watch" role="tab" aria-selected="false">值得追蹤</button><button type="button" data-tab="pending" role="tab" aria-selected="false">待核對</button><button type="button" data-tab="purchased" role="tab" aria-selected="false">已購入</button></div><div class="controls"><label class="searchbox"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="搜尋品系、廠商、編號" aria-label="搜尋比價資料"></label><select id="sort" aria-label="排序方式"><option value="updated">最近更新</option><option value="spread">價差最高</option><option value="cost">落地成本最低</option><option value="name">品系 A-Z</option></select></div></div><div class="tablewrap"><table><thead><tr><th>個體 / 品系</th><th>供應商</th><th>進口報價</th><th>落地成本試算</th><th>台灣參考價</th><th>預估價差</th><th>狀態</th><th>操作</th></tr></thead><tbody id="recordRows"></tbody></table></div><div class="tablefooter"><span id="rowCount">顯示 0 筆</span><span>價格為人工／BOT 提供的紀錄，不是即時行情</span></div></section>
+  <p class="reportnote"><b>HM.PYTHONS · PRIVATE WORKSPACE</b>本頁沒有從官網或後台導覽連入，也沒有自動發布價格。資料在你的瀏覽器內，清除網站資料會一併移除。</p>
+</main>
+</div>
+<dialog class="modal" id="editDialog" aria-labelledby="dialogTitle"><div class="modalinner"><header class="modalhead"><div><div class="eyebrow">SOURCING RECORD</div><h2 id="dialogTitle">新增比價紀錄</h2></div><button type="button" class="close" id="closeDialog" aria-label="關閉">×</button></header>
+  <form id="recordForm" novalidate><input type="hidden" name="id" id="recordId"><div class="formgrid">
+    <label class="field wide"><span>球蟒品系／名稱 *</span><input name="morph" id="formMorph" required maxlength="120" placeholder="例如 Super OD DG het Clown"></label>
+    <label class="field"><span>個體編號</span><input name="code" maxlength="80" placeholder="例如 FP260001"></label>
+    <label class="field"><span>供應商／韓國廠</span><input name="supplier" maxlength="120" placeholder="廠商名稱"></label>
+    <label class="field"><span>廠商排名／備註</span><input name="rank" maxlength="30" placeholder="例如 Top 10"></label>
+    <label class="field"><span>性別</span><select name="sex"><option value="unknown">未確認</option><option value="M">公</option><option value="F">母</option></select></label>
+    <label class="field"><span>年份</span><input type="number" name="year" min="1990" max="2100" step="1" placeholder="2026"></label>
+    <label class="field"><span>進口批發報價 (USD) *</span><input type="number" name="wholesaleUsd" id="formWholesale" min="0" step="0.01" placeholder="0" required></label>
+    <label class="field"><span>試算匯率 USD → TWD</span><input type="number" name="fx" id="formFx" min="0.01" max="1000" step="0.01" value="32.5"></label>
+    <label class="field"><span>進口稅費比例 (%)</span><input type="number" name="taxPercent" id="formTax" min="0" max="500" step="0.1" value="15"></label>
+    <label class="field"><span>分攤國際運費 (NT$)</span><input type="number" name="freightNtd" id="formFreight" min="0" step="1" value="0"></label>
+    <label class="field"><span>其他成本 (NT$)</span><input type="number" name="otherNtd" id="formOther" min="0" step="1" value="0"></label>
+    <label class="field"><span>台灣市場參考價 (NT$)</span><input type="number" name="taiwanNtd" id="formTaiwan" min="0" step="1" placeholder="可留空"></label>
+    <label class="field"><span>追蹤狀態</span><select name="status"><option value="pending">待核對</option><option value="watch">值得追蹤</option><option value="quote">已詢價</option><option value="purchased">已購入</option><option value="skip">不考慮</option></select></label>
+    <label class="field wide"><span>參考來源網址</span><input type="url" name="sourceUrl" placeholder="https://..."></label>
+    <label class="field"><span>來源型態</span><select name="source"><option value="manual">人工輸入</option><option value="bot">BOT 提供</option><option value="import">檔案匯入</option></select></label>
+    <label class="field full"><span>採購備註／比價依據</span><textarea name="notes" maxlength="1200" placeholder="記下報價時間、運送條件、公開成交紀錄與評估原因"></textarea></label>
+  </div><div class="previewcost"><div><span>預估落地成本</span><b id="formPreviewCost">NT$0</b></div><div><span>對台灣參考價價差</span><b id="formPreviewSpread">尚未填參考價</b></div></div><p class="error" id="formError" role="alert"></p>
+  <div class="modalactions"><button type="button" class="btn warning" id="deleteRecord" hidden>刪除紀錄</button><div style="margin-left:auto;display:flex;gap:8px"><button type="button" class="btn" id="cancelDialog">取消</button><button type="submit" class="btn primary">儲存紀錄</button></div></div></form></div></dialog>
+<input id="importInput" type="file" accept="application/json,.json" hidden>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const KEY='hm-wholesale-draft-v1';
+const EXAMPLE={id:'BOT-EXAMPLE-001',code:'FP2026-001',morph:'Super OD DG het Clown',supplier:'Example Breeder',rank:'',sex:'M',year:2026,wholesaleUsd:350,fx:32.5,taxPercent:15,freightNtd:700,otherNtd:300,taiwanNtd:16000,status:'pending',source:'bot',sourceUrl:'https://example.com/animal/001',notes:'示意資料，需人工核對來源'};
+const DEMOS=[
+ {id:'DEMO-A',code:'TEST-001',morph:'Pastel OD Clown',supplier:'Demo Breeder A',rank:'Top 10',sex:'M',year:2026,wholesaleUsd:280,fx:32.5,taxPercent:15,freightNtd:800,otherNtd:350,taiwanNtd:15800,status:'watch',source:'manual',notes:'虛構示範資料，請勿作為真實行情'},
+ {id:'DEMO-B',code:'TEST-002',morph:'Enchi DG het Clown',supplier:'Demo Breeder B',rank:'Top 20',sex:'F',year:2025,wholesaleUsd:420,fx:32.5,taxPercent:15,freightNtd:950,otherNtd:300,taiwanNtd:18600,status:'pending',source:'bot',notes:'虛構示範資料，等待確認'},
+ {id:'DEMO-C',code:'TEST-003',morph:'Leopard Yellow Belly Pied',supplier:'Demo Breeder C',rank:'',sex:'F',year:2026,wholesaleUsd:180,fx:32.5,taxPercent:15,freightNtd:700,otherNtd:180,taiwanNtd:7900,status:'quote',source:'manual',notes:'虛構示範資料'},
+ {id:'DEMO-D',code:'TEST-004',morph:'Black Head Suma',supplier:'Demo Breeder A',rank:'Top 10',sex:'M',year:2024,wholesaleUsd:610,fx:32.5,taxPercent:15,freightNtd:1200,otherNtd:400,taiwanNtd:19500,status:'skip',source:'manual',notes:'虛構示範資料'}
+];
+const SCHEMA_FIELDS=['id','code','morph','supplier','rank','sex','year','wholesaleUsd','fx','taxPercent','freightNtd','otherNtd','taiwanNtd','status','source','sourceUrl','notes','createdAt','updatedAt'];
+const STATUS={pending:['待核對','amber'],watch:['值得追蹤','green'],quote:['已詢價','blue'],purchased:['已購入','green'],skip:['不考慮','red']};
+const $=id=>document.getElementById(id);
+const fmt=n=>new Intl.NumberFormat('zh-TW',{maximumFractionDigits:0}).format(n);
+const twd=n=>'NT$'+fmt(n);
+const usd=n=>'US$'+new Intl.NumberFormat('en-US',{minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
+const num=(v,fallback=0)=>v===''||v==null?fallback:Number(v);
+const validAmount=(n,max=100000000)=>Number.isFinite(n)&&n>=0&&n<=max;
+const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const cost=r=>Math.round((num(r.wholesaleUsd)*num(r.fx,32.5)*(1+num(r.taxPercent)/100)+num(r.freightNtd)+num(r.otherNtd))*100)/100;
+const hasMarket=r=>r.taiwanNtd!==null&&r.taiwanNtd!==undefined&&r.taiwanNtd!==''&&Number.isFinite(Number(r.taiwanNtd));
+const spread=r=>hasMarket(r)?Number(r.taiwanNtd)-cost(r):null;
+const cleanUrl=s=>{try{const u=new URL(String(s||''));return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return ''}};
+const iso=()=>new Date().toISOString();
+const demo=()=>DEMOS.map(r=>({...r,sourceUrl:'',createdAt:iso(),updatedAt:iso()}));
+let records=readRecords(), currentView='overview',currentTab='all',queryText='';
+function readRecords(){try{const x=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(x))return x;}catch{}return demo()}
+function store(){try{localStorage.setItem(KEY,JSON.stringify(records));return true}catch(e){alert('本機儲存失敗，請先匯出備份：'+e.message);return false}}
+function normalize(x,{mode='import'}={}){
+  if(!x||typeof x!=='object'||Array.isArray(x))throw Error('格式不是資料物件');
+  const obj={};for(const f of SCHEMA_FIELDS){if(x[f]!==undefined)obj[f]=x[f]}
+  obj.id=String(obj.id||crypto.randomUUID()).slice(0,130);
+  obj.morph=String(obj.morph||'').trim().slice(0,120);if(!obj.morph)throw Error('缺少 morph（品系名稱）');
+  for(const f of ['code','supplier','rank','notes','sourceUrl'])obj[f]=String(obj[f]??'').trim().slice(0,f==='notes'?1200:260);
+  obj.sourceUrl=cleanUrl(obj.sourceUrl);
+  obj.sex=['M','F','unknown'].includes(obj.sex)?obj.sex:'unknown';
+  const y=obj.year===''||obj.year==null?null:Number(obj.year);if(y!=null&&(!Number.isInteger(y)||y<1990||y>2100))throw Error('年份格式錯誤');obj.year=y;
+  for(const f of ['wholesaleUsd','fx','taxPercent','freightNtd','otherNtd']){
+    const v=num(obj[f],f==='fx'?32.5:0); if(!validAmount(v,f==='taxPercent'?500:100000000) || (f==='fx'&&v===0))throw Error(f+' 金額無效');obj[f]=v;
+  }
+  if(obj.taiwanNtd===''||obj.taiwanNtd===undefined||obj.taiwanNtd===null)obj.taiwanNtd=null;else{const v=Number(obj.taiwanNtd);if(!validAmount(v))throw Error('台灣行情數字無效');obj.taiwanNtd=v;}
+  obj.status=Object.hasOwn(STATUS,obj.status)?obj.status:'pending';
+  obj.source=['manual','bot','import'].includes(obj.source)?obj.source:(mode==='import'?'import':'manual');
+  obj.createdAt=/^\d{4}-\d\d-\d\dT/.test(String(obj.createdAt||''))?obj.createdAt:iso();obj.updatedAt=iso();
+  return obj;
+}
+function switchView(view){currentView=view;document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('pageTitle').textContent=({overview:'批發進口價 × 台灣行情',records:'全部比價資料',queue:'待確認工作清單',bot:'BOT 資料交換'})[view];$('pageSub').textContent=({overview:'整理進口報價、比較落地成本，讓下一次採購決策有跡可循。',records:'一次整理所有供應商報價、落地成本與市場參考價。',queue:'先確認來源、行情與條件，再把資料放進採購計畫。',bot:'目前支援安全的檔案匯入；正式自動填寫需另接權限控管後端。'})[view];document.querySelectorAll('.view').forEach(el=>el.hidden=el.id!==`view-${view}`);$('quickTablePanel').classList.toggle('hidden',view==='bot');if(view==='queue'||view==='records'||view==='overview')currentTab='all';updateTabs();render()}
+function updateTabs(){document.querySelectorAll('#tabs button').forEach(b=>{const v=b.dataset.tab===currentTab;b.classList.toggle('active',v);b.setAttribute('aria-selected',v?'true':'false')})}
+function render(){
+ const total=records.length,priced=records.filter(hasMarket).length,positive=records.filter(r=>spread(r)>0).length,pending=records.filter(r=>r.status==='pending'||!hasMarket(r)).length;
+ $('statTotal').textContent=fmt(total);$('statPriced').textContent=fmt(priced);$('statPositive').textContent=fmt(positive);$('statPending').textContent=fmt(pending);
+ $('tabCountAll').textContent=fmt(total);
+ const op=records.filter(hasMarket).sort((a,b)=>spread(b)-spread(a)).slice(0,4);
+ $('opportunities').innerHTML=op.length?op.map(r=>`<div class="oprow"><div><strong>${esc(r.morph)}</strong><small>${esc(r.supplier||'供應商未填')} · ${esc(r.code||'無編號')}</small></div><strong class="profit ${spread(r)<0?'neg':''}">${spread(r)>=0?'+':''}${twd(spread(r))}</strong></div>`).join(''):'<div class="empty">暫無完整比價資料，新增報價後就會顯示在這裡。</div>';
+ const stats=[['待核對',records.filter(r=>r.status==='pending').length,'warn'],['值得追蹤',records.filter(r=>r.status==='watch').length,''],['已詢價／已購入',records.filter(r=>r.status==='quote'||r.status==='purchased').length,''],['不考慮',records.filter(r=>r.status==='skip').length,'mute']];
+ $('statusBars').innerHTML=stats.map(([name,n,c])=>`<div class="stackline"><div class="text"><span>${esc(name)}</span><span>${n}</span></div><div class="track"><div class="fill ${c}" style="width:${total?(n/total)*100:0}%"></div></div></div>`).join('');
+ const q=queryText.toLowerCase(); let items=records.filter(r=>(currentView==='queue'||currentTab==='all'||r.status===currentTab)&&(currentView!=='queue'||r.status==='pending'||!hasMarket(r))&&(!q||[r.morph,r.code,r.supplier,r.rank,r.notes].join(' ').toLowerCase().includes(q)));
+ const sort=$('sort').value;items.sort(sort==='spread'?(a,b)=>(spread(b)??-Infinity)-(spread(a)??-Infinity):sort==='cost'?(a,b)=>cost(a)-cost(b):sort==='name'?(a,b)=>a.morph.localeCompare(b.morph): (a,b)=>(b.updatedAt||'').localeCompare(a.updatedAt||''));
+ $('rowCount').textContent=`顯示 ${items.length} 筆 · 共 ${total} 筆`;
+ $('recordRows').innerHTML=items.length?items.map(r=>{const s=spread(r),u=cleanUrl(r.sourceUrl),d=STATUS[r.status]||STATUS.pending;return `<tr><td><div class="itemname" title="${esc(r.morph)}">${esc(r.morph)}</div><div class="itemmeta"><span class="code">${esc(r.code||'NO ID')}</span><span>${r.sex==='M'?'公':r.sex==='F'?'母':'未確認'} ${r.year||''}</span></div></td><td><strong>${esc(r.supplier||'未填')}</strong><div class="source">${esc(r.rank||'')} ${r.source==='bot'?'· BOT':''}</div></td><td><div class="money">${usd(r.wholesaleUsd)}</div><div class="tiny">匯率 ${fmt(r.fx)}</div></td><td><div class="money">${twd(cost(r))}</div><div class="tiny">含估算稅費／運費</div></td><td><div class="money">${hasMarket(r)?twd(r.taiwanNtd):'待補'}</div><div class="tiny">${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">查看來源 ↗</a>`:'無參考連結'}</div></td><td><div class="money ${s==null?'':s>=0?'pos':'neg'}">${s==null?'無法比較':(s>0?'+':'')+twd(s)}</div><div class="tiny">${s!=null&&r.taiwanNtd>0?`佔參考價 ${((s/r.taiwanNtd)*100).toFixed(1)}%`:'尚無計算值'}</div></td><td><span class="badge ${d[1]}">${d[0]}</span></td><td><button class="btn small" type="button" data-edit="${esc(r.id)}">編輯</button></td></tr>`}).join(''):'<tr><td colspan="8" class="empty">找不到符合的比價資料。可以清除搜尋或新增一筆。</td></tr>';
+}
+const fields=['morph','code','supplier','rank','sex','year','wholesaleUsd','fx','taxPercent','freightNtd','otherNtd','taiwanNtd','status','sourceUrl','source','notes'];
+function openEditor(id){
+ const r=records.find(x=>x.id===id);
+ $('recordForm').reset();$('recordId').value=r?.id||'';$('dialogTitle').textContent=r?'編輯比價紀錄':'新增比價紀錄';$('deleteRecord').hidden=!r;$('formError').textContent='';
+ for(const key of fields){const input=$('recordForm').elements.namedItem(key);if(input&&r&&Object.hasOwn(r,key))input.value=r[key]??'';}
+ if(!r){$('formFx').value=32.5;$('formTax').value=15;$('formFreight').value=0;$('formOther').value=0;}
+ updateFormPreview();$('editDialog').showModal();setTimeout(()=>$('formMorph').focus(),50);
+}
+function updateFormPreview(){const f=$('recordForm'),field=x=>f.elements.namedItem(x)?.value??'',r={wholesaleUsd:field('wholesaleUsd'),fx:field('fx'),taxPercent:field('taxPercent'),freightNtd:field('freightNtd'),otherNtd:field('otherNtd'),taiwanNtd:field('taiwanNtd')};let c=cost(r);$('formPreviewCost').textContent=Number.isFinite(c)?twd(c):'數值有誤';$('formPreviewSpread').textContent=field('taiwanNtd')!==''&&Number.isFinite(c)?(Number(field('taiwanNtd'))-c>=0?'+':'')+twd(Number(field('taiwanNtd'))-c):'尚未填參考價'}
+function saveForm(e){e.preventDefault();const f=e.target,source=Object.fromEntries(new FormData(f).entries());const old=records.find(x=>x.id===source.id);source.id=old?.id||crypto.randomUUID();source.createdAt=old?.createdAt||iso();try{const r=normalize(source,{mode:'manual'});if(old){records=records.map(x=>x.id===old.id?r:x)}else records.unshift(r);if(!store())return;$('editDialog').close();render();toast('已儲存在這台瀏覽器')}catch(err){$('formError').textContent=err.message}}
+function removeRecord(){const id=$('recordId').value;if(!id)return;const r=records.find(x=>x.id===id);if(!r||!confirm(`確定刪除「${r.morph}」？此動作不會保留復原紀錄。`))return;records=records.filter(x=>x.id!==id);if(!store())return;$('editDialog').close();render();toast('已刪除紀錄')}
+function csvCell(value){let s=String(value??'');if(/^[\s]*[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function download(name,body,type){const url=URL.createObjectURL(new Blob([body],{type})),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
+function exportJSON(){download('HM-wholesale-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({version:1,exportedAt:iso(),records},null,2),'application/json;charset=utf-8')}
+function exportCSV(){const headers=['id','code','morph','supplier','rank','sex','year','wholesaleUsd','fx','taxPercent','freightNtd','otherNtd','landedNtd','taiwanNtd','spreadNtd','status','source','sourceUrl','notes','updatedAt'];const lines=[headers.map(csvCell).join(','),...records.map(r=>headers.map(k=>csvCell(k==='landedNtd'?cost(r):k==='spreadNtd'?spread(r):r[k])).join(','))];download('HM-wholesale-'+new Date().toISOString().slice(0,10)+'.csv','\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8')}
+async function importFile(file){if(!file)return;if(file.size>2000000){alert('一次最多匯入 2 MB 的 JSON');return}try{const raw=JSON.parse(await file.text());const arr=Array.isArray(raw)?raw:Array.isArray(raw.records)?raw.records:[raw];if(!arr.length||arr.length>1000)throw Error('每次須匯入 1–1000 筆紀錄');const updated=[];const normalized=arr.map((r,i)=>{try{const x=normalize(r);x.status='pending';x.source=r.source==='bot'?'bot':'import';return x}catch(e){throw Error(`第 ${i+1} 筆：${e.message}`)}});if(!confirm(`將匯入 ${normalized.length} 筆資料，已有相同 id 的紀錄會被更新，所有匯入紀錄都標記「待核對」。是否繼續？`))return;let map=new Map(records.map(r=>[r.id,r]));for(const r of normalized){map.set(r.id,{...r,createdAt:map.get(r.id)?.createdAt||r.createdAt});updated.push(r)}if(map.size>10000)throw Error('資料超過單機 10,000 筆上限');records=[...map.values()];if(!store())return;render();toast(`匯入 ${updated.length} 筆完成，請人工核對`)}catch(e){alert('匯入失敗：'+e.message)}}
+let toastTimer;function toast(msg){clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,2800)}
+function init(){
+ $('jsonSample').textContent=JSON.stringify(EXAMPLE,null,2);
+ $('mainNav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b)switchView(b.dataset.view)});
+ $('addBtn').addEventListener('click',()=>openEditor());$('recordRows').addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(b)openEditor(b.dataset.edit)});
+ $('closeDialog').addEventListener('click',()=>$('editDialog').close());$('cancelDialog').addEventListener('click',()=>$('editDialog').close());$('recordForm').addEventListener('input',updateFormPreview);$('recordForm').addEventListener('submit',saveForm);$('deleteRecord').addEventListener('click',removeRecord);
+ $('tabs').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b)return;currentTab=b.dataset.tab;updateTabs();render()});
+ $('search').addEventListener('input',e=>{queryText=e.target.value.trim();render()});$('sort').addEventListener('change',render);
+ $('exportBtn').addEventListener('click',exportCSV);$('exportJsonBot').addEventListener('click',exportJSON);$('exportCsvBot').addEventListener('click',exportCSV);
+ $('chooseImport').addEventListener('click',()=>$('importInput').click());$('importInput').addEventListener('change',async e=>{await importFile(e.target.files[0]);e.target.value='' });
+ $('copyExample').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(JSON.stringify(EXAMPLE,null,2));toast('已複製 JSON 範例')}catch{toast('無法使用剪貼簿，請從下方格式複製')}});
+ $('editDialog').addEventListener('click',e=>{if(e.target===$('editDialog'))$('editDialog').close()});
+ switchView('overview');
+}
+init();
+</script>
+</body>
+</html>
