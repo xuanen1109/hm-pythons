@@ -140,3 +140,54 @@ export function normalizeQuote(input, { mode = 'import', rates = null, now = () 
   out.updatedAt = now();
   return out;
 }
+
+// Import matching. `code` is the fixed number (e.g. BP-0001, CMP-0001); compared after trimming, case-sensitive.
+// 1) code already on the site (exactly one record) -> update that record and keep its document ID.
+// 2) otherwise -> write with the row's own id (overwrites a record with that id, or creates a new one).
+// Stops (returns errors) when a code repeats in the file, a code matches 2+ site records,
+// or two rows would land on the same record. Never deletes records missing from the file.
+export function planImport(rows, existing) {
+  const codeOf = record => String(record?.code ?? '').trim();
+  const siteByCode = new Map();
+  for (const record of existing) {
+    const code = codeOf(record);
+    if (!code) continue;
+    if (!siteByCode.has(code)) siteByCode.set(code, []);
+    siteByCode.get(code).push(record);
+  }
+  const siteById = new Map(existing.map(record => [record.id, record]));
+  const errors = [];
+
+  const fileCodes = new Map();
+  rows.forEach((row, index) => {
+    const code = codeOf(row);
+    if (!code) return;
+    if (fileCodes.has(code)) errors.push(`匯入檔第 ${fileCodes.get(code) + 1} 筆和第 ${index + 1} 筆的編號都是 ${code}`);
+    else fileCodes.set(code, index);
+  });
+  for (const [code, list] of siteByCode) {
+    if (list.length > 1 && fileCodes.has(code)) {
+      errors.push(`網站上編號 ${code} 已有 ${list.length} 筆（${list.map(record => record.id).join('、')}），無法判斷要更新哪一筆`);
+    }
+  }
+
+  const counts = { byCode: 0, byId: 0, created: 0, noCode: 0, codeChanged: 0 };
+  const targets = new Map();
+  const records = rows.map((row, index) => {
+    const code = codeOf(row);
+    const matches = code ? siteByCode.get(code) || [] : [];
+    let target;
+    if (matches.length === 1) { target = matches[0].id; counts.byCode++; }
+    else if (siteById.has(row.id)) {
+      target = row.id; counts.byId++;
+      const oldCode = codeOf(siteById.get(row.id));
+      if (oldCode && oldCode !== code) counts.codeChanged++;
+    } else { target = row.id; counts.created++; }
+    if (!code) counts.noCode++;
+    if (targets.has(target)) errors.push(`匯入檔第 ${targets.get(target) + 1} 筆和第 ${index + 1} 筆會寫到同一筆資料（${target}）`);
+    else targets.set(target, index);
+    const current = siteById.get(target);
+    return { ...row, code, id: target, createdAt: current?.createdAt || row.createdAt };
+  });
+  return { records, errors, counts };
+}
