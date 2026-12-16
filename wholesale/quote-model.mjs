@@ -141,49 +141,63 @@ export function normalizeQuote(input, { mode = 'import', rates = null, now = () 
   return out;
 }
 
-// Import matching. `code` is the fixed number (e.g. BP-0001, CMP-0001); compared after trimming, case-sensitive.
-// 1) code already on the site (exactly one record) -> update that record and keep its document ID.
+// Import matching. `code` is the fixed number (e.g. BP-0001, CMP-0001). Codes are compared after
+// trimming and ignoring upper/lower case, so bp-0001 finds BP-0001.
+// 1) code already on the site (exactly one record) -> update that record, keeping its document ID
+//    and the code as written on the site (case alone never rewrites it).
 // 2) otherwise -> write with the row's own id (overwrites a record with that id, or creates a new one).
-// Stops (returns errors) when a code repeats in the file, a code matches 2+ site records,
-// or two rows would land on the same record. Never deletes records missing from the file.
+//    A row without code that overwrites a record keeps that record's code.
+// Stops (returns errors) when any code is on 2+ site records (even if the file does not use it),
+// a code repeats in the file, or two rows would land on the same record.
+// Never deletes records missing from the file.
 export function planImport(rows, existing) {
   const codeOf = record => String(record?.code ?? '').trim();
-  const siteByCode = new Map();
+  const keyOf = record => codeOf(record).toUpperCase();
+  const spellings = list => {
+    const codes = [...new Set(list.map(codeOf))];
+    return codes.length > 1 ? `${codes.join('／')}（只差大小寫，算同一個）` : codes[0];
+  };
+  const siteByKey = new Map();
   for (const record of existing) {
-    const code = codeOf(record);
-    if (!code) continue;
-    if (!siteByCode.has(code)) siteByCode.set(code, []);
-    siteByCode.get(code).push(record);
+    const key = keyOf(record);
+    if (!key) continue;
+    if (!siteByKey.has(key)) siteByKey.set(key, []);
+    siteByKey.get(key).push(record);
   }
   const siteById = new Map(existing.map(record => [record.id, record]));
   const errors = [];
 
-  const fileCodes = new Map();
-  rows.forEach((row, index) => {
-    const code = codeOf(row);
-    if (!code) return;
-    if (fileCodes.has(code)) errors.push(`匯入檔第 ${fileCodes.get(code) + 1} 筆和第 ${index + 1} 筆的編號都是 ${code}`);
-    else fileCodes.set(code, index);
-  });
-  for (const [code, list] of siteByCode) {
-    if (list.length > 1 && fileCodes.has(code)) {
-      errors.push(`網站上編號 ${code} 已有 ${list.length} 筆（${list.map(record => record.id).join('、')}），無法判斷要更新哪一筆`);
-    }
+  // A code on two or more site records blocks every import, whether this file uses it or not.
+  for (const list of siteByKey.values()) {
+    if (list.length > 1) errors.push(`網站上編號 ${spellings(list)} 有 ${list.length} 筆：${list.map(record => record.id).join('、')}`);
   }
 
-  const counts = { byCode: 0, byId: 0, created: 0, noCode: 0, codeChanged: 0 };
+  const fileByKey = new Map();
+  rows.forEach((row, index) => {
+    const key = keyOf(row);
+    if (!key) return;
+    if (!fileByKey.has(key)) { fileByKey.set(key, index); return; }
+    const first = fileByKey.get(key);
+    errors.push(`匯入檔第 ${first + 1} 筆和第 ${index + 1} 筆的編號重複：${spellings([rows[first], row])}`);
+  });
+
+  const counts = { byCode: 0, byId: 0, created: 0, noCode: 0, codeKept: 0, codeChanged: 0 };
   const targets = new Map();
   const records = rows.map((row, index) => {
-    const code = codeOf(row);
-    const matches = code ? siteByCode.get(code) || [] : [];
+    const rowCode = codeOf(row);
+    const matches = rowCode ? siteByKey.get(keyOf(row)) || [] : [];
     let target;
-    if (matches.length === 1) { target = matches[0].id; counts.byCode++; }
-    else if (siteById.has(row.id)) {
+    let code = rowCode;
+    if (matches.length === 1) {
+      target = matches[0].id; counts.byCode++;
+      code = codeOf(matches[0]);
+    } else if (siteById.has(row.id)) {
       target = row.id; counts.byId++;
       const oldCode = codeOf(siteById.get(row.id));
-      if (oldCode && oldCode !== code) counts.codeChanged++;
+      if (!rowCode && oldCode) { code = oldCode; counts.codeKept++; }
+      else if (rowCode && oldCode && oldCode.toUpperCase() !== rowCode.toUpperCase()) counts.codeChanged++;
     } else { target = row.id; counts.created++; }
-    if (!code) counts.noCode++;
+    if (!rowCode) counts.noCode++;
     if (targets.has(target)) errors.push(`匯入檔第 ${targets.get(target) + 1} 筆和第 ${index + 1} 筆會寫到同一筆資料（${target}）`);
     else targets.set(target, index);
     const current = siteById.get(target);
