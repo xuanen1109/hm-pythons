@@ -6,9 +6,9 @@ import { environmentFor } from '../admin-modules/environment.mjs';
 import { savePair, unlinkPair, updateTogether, createHatchOnce, runMarkdownRound, saveMarkdownSettings } from '../admin-modules/reliability.mjs';
 import { captureBackup, parseBackup, restoreWithBackup } from '../admin-modules/backup-restore.mjs';
 const setup = () => { const sdk = createOfflineSDK(); const db = sdk.getFirestore(sdk.initializeApp({}, 'test')); return { sdk, db }; };
-test('only the verified production host can load the production SDK', () => {
-  for (const host of ['localhost', '127.0.0.1', '', 'hm-pythons.netlify.app', 'deploy-preview--hmpython.netlify.app', 'hmpython.netlify.app.attacker.test']) assert.equal(environmentFor(host), 'preview');
-  assert.equal(environmentFor('hmpython.netlify.app'), 'production');
+test('only the verified production hosts can load the production SDK', () => {
+  for (const host of ['localhost', '127.0.0.1', '', 'hm-pythons.netlify.app', 'deploy-preview--hmpython.netlify.app', 'hmpython.netlify.app.attacker.test', 'hmpythons.com.attacker.test', 'preview.hmpythons.com']) assert.equal(environmentFor(host), 'preview');
+  for (const host of ['hmpython.netlify.app', 'hmpythons.com', 'www.hmpythons.com', 'HMPYTHONS.COM']) assert.equal(environmentFor(host), 'production');
 });
 test('pair changes commit atomically, rollback on a missing member', async () => {
   const { sdk, db } = setup();

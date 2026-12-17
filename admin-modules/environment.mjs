@@ -1,6 +1,6 @@
 // Local/unknown hosts always use offline data. A URL parameter cannot enable production.
 export function environmentFor(hostname = '') {
-  return hostname.toLowerCase() === 'hmpython.netlify.app' ? 'production' : 'preview';
+  return ['hmpython.netlify.app', 'hmpythons.com', 'www.hmpythons.com'].includes(hostname.toLowerCase()) ? 'production' : 'preview';
 }
 export const MODE = environmentFor(globalThis.location?.hostname);
 export const IS_PREVIEW = MODE === 'preview';
