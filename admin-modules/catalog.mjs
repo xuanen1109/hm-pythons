@@ -1207,7 +1207,7 @@ window.exportSaleText = async () => {
   const { entries, groupCount } = buildSaleExportEntries();
   if (!entries.length) { showToast('目前沒有待售中的個體或繁殖組'); return; }
   const sections = makeSaleExportSections(entries, false);
-  const text = `待售清單｜照片參照官網\n更新時間：${saleExportUpdatedAt()}\n\n${sections.join('\n\n')}\n\n社群:\nhttps://reurl.cc/YmDWga\n\n官網:\nhttps://hmpython.netlify.app/#auction`;
+  const text = `待售清單｜照片參照官網\n更新時間：${saleExportUpdatedAt()}\n\n${sections.join('\n\n')}\n\n社群:\nhttps://reurl.cc/YmDWga\n\n官網:\nhttps://hmpythons.com/`;
 
   try {
     await navigator.clipboard.writeText(text);
