@@ -1,6 +1,6 @@
 import * as reliabilitySDK from './firebase-bridge.mjs';
 import { IS_PREVIEW } from './environment.mjs';
-import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings, saveQuickPrice } from './reliability.mjs';
+import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings, saveQuickPrice, restoreOriginalPrices } from './reliability.mjs';
 import { readSaleQuote, saveCatalogSale, saleMoney, effectiveSalePrice } from './sale-pricing.mjs';
 import { websiteStateToken } from './website-projection.mjs';
 import { initializeApp } from "./firebase-bridge.mjs";
@@ -1691,6 +1691,53 @@ document.getElementById('quick-price-form').addEventListener('submit', async eve
   } catch (e) { error.textContent = '儲存失敗：' + e.message; }
   finally { button.disabled = false; }
 });
+
+let restorePricesItems = [];
+window.openRestorePrices = async () => {
+  try {
+    const snapshot = await getDocs(collection(db, 'snakes'));
+    const latestSnakes = snapshot.docs.map(record => ({ ...record.data(), id: record.id })).filter(snake => !['breeding_group', 'special_config', 'site_home_image'].includes(snake.itemType));
+    restorePricesItems = latestSnakes.filter(snake => {
+      const base = saleMoney(snake.price), special = saleMoney(snake.specialPrice);
+      return ['ready', 'sale', 'reserved', 'auction'].includes(snake.status) && base !== null && special !== null && base !== special;
+    }).map(snake => ({ id: String(snake.id), expectedState: websiteStateToken(snake), name: snake.nameZh || snake.code || '未命名個體', oldPrice: saleMoney(snake.specialPrice), price: saleMoney(snake.price) }));
+    document.getElementById('restore-prices-summary').textContent = `將恢復 ${restorePricesItems.length} 隻個體的原價：`;
+    const list = document.getElementById('restore-prices-list'); list.replaceChildren();
+    for (const item of restorePricesItems) {
+      const row = document.createElement('div');
+      row.textContent = `${item.name}：NT$${item.oldPrice.toLocaleString()} → NT$${item.price.toLocaleString()}`;
+      list.appendChild(row);
+    }
+    if (!restorePricesItems.length) list.textContent = '目前沒有需要恢復的個體。';
+    document.getElementById('restore-prices-error').textContent = '';
+    document.getElementById('restore-prices-save').disabled = !restorePricesItems.length || restorePricesItems.length > 400;
+    if (restorePricesItems.length > 400) document.getElementById('restore-prices-error').textContent = '個體超過 400 隻，請聯絡管理員處理。';
+    document.getElementById('restore-prices-overlay').classList.add('show');
+  } catch (error) { showToast('❌ 無法讀取價格：' + error.message); }
+};
+window.closeRestorePrices = () => { document.getElementById('restore-prices-overlay').classList.remove('show'); restorePricesItems = []; };
+window.confirmRestorePrices = async () => {
+  if (!restorePricesItems.length) return;
+  const button = document.getElementById('restore-prices-save'); button.disabled = true;
+  const items = restorePricesItems;
+  let count;
+  try {
+    count = await restoreOriginalPrices({ sdk: reliabilitySDK, db, items });
+  } catch (error) {
+    document.getElementById('restore-prices-error').textContent = '未變更價格，請關閉後重新開啟：' + error.message;
+    button.disabled = false;
+    return;
+  }
+  closeRestorePrices();
+  try {
+    const restored = new Map(items.map(item => [item.id, item.price]));
+    allSnakes = allSnakes.map(snake => restored.has(String(snake.id)) ? { ...snake, specialPrice: String(restored.get(String(snake.id))) } : snake);
+    window.allSnakes = allSnakes; renderSnakes();
+    showToast(`✅ 已將 ${count} 隻個體恢復原價`);
+  } catch (error) {
+    showToast(`✅ 已將 ${count} 隻個體恢復原價，請重新整理畫面`);
+  }
+};
 
 let statusSaving = false;
 window.saveStatus = async () => {
