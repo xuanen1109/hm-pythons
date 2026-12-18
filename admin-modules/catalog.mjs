@@ -1,7 +1,7 @@
 import * as reliabilitySDK from './firebase-bridge.mjs';
 import { IS_PREVIEW } from './environment.mjs';
-import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings } from './reliability.mjs';
-import { readSaleQuote, saveCatalogSale, saleMoney } from './sale-pricing.mjs';
+import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings, saveQuickPrice } from './reliability.mjs';
+import { readSaleQuote, saveCatalogSale, saleMoney, effectiveSalePrice } from './sale-pricing.mjs';
 import { websiteStateToken } from './website-projection.mjs';
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
@@ -901,6 +901,7 @@ function renderSnakes() {
         ${s.status === 'sale' ? `<div class="snake-card-code">性別 ${SNAKE_SEX_LABELS[normalizeSnakeSex(s)]}</div>` : ''}
         ${s.showOnSota === true && s.species === 'ball_python' ? '<div style="display:inline-block;margin:6px 0 2px;padding:3px 7px;border-radius:3px;background:#243d31;color:#dff3e8;font-size:9px;font-weight:700;letter-spacing:1px;">SOTA</div>' : ''}
         <div class="snake-card-tags">${tags}</div>
+        <button class="action-btn" type="button" onclick="openQuickPrice('${s.id}')" style="width:100%;text-align:left;margin-top:8px;padding:9px">售價：${saleMoney(s.price) === null ? '未設定' : 'NT$' + saleMoney(s.price).toLocaleString()}${saleMoney(s.specialPrice) !== null && saleMoney(s.specialPrice) !== saleMoney(s.price) ? '　特價：NT$' + saleMoney(s.specialPrice).toLocaleString() : ''}　✎</button>
         ${s.autoMarkdownExcluded === true ? '<div class="snake-card-code">已排除自動降價</div>' : ''}
         ${s.species === 'ball_python' ? `
         <label onclick="event.stopPropagation()" style="margin:8px 0;padding:7px 9px;border:1px solid rgba(36,61,49,.22);border-radius:5px;background:${s.showOnSota === true ? '#edf7f0' : '#f5f5f5'};display:flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:${s.showOnSota === true ? '#243d31' : 'var(--muted)'};cursor:pointer;">
@@ -1648,6 +1649,48 @@ window.saveCatalogChange = async (id, patch, expectedState = websiteStateToken(a
   snakeLocalPatch(id, { ...result.snakePatch, updatedAt: new Date() });
   return result;
 };
+
+let quickPriceContext = null;
+window.openQuickPrice = async id => {
+  try {
+    const [snakeSnap, configSnap] = await Promise.all([getDoc(doc(db, 'snakes', id)), getDoc(doc(db, 'im_cost_params', 'auto_markdown'))]);
+    if (!snakeSnap.exists()) throw new Error('個體已不存在，請重新載入');
+    const snake = snakeSnap.data();
+    const floor = configSnap.data()?.individualFloors?.[id] ?? null;
+    quickPriceContext = { id, expectedState: websiteStateToken(snake), expectedFloor: floor, managed: snake.fromIM === true || snake.dataCenterManaged === true, rawPrice: String(snake.price ?? '') };
+    document.getElementById('quick-price-name').textContent = snake.nameZh || snake.code || '個體';
+    const original = document.getElementById('quick-price-original');
+    original.value = saleMoney(snake.price) ?? ''; original.readOnly = quickPriceContext.managed;
+    document.getElementById('quick-price-managed').style.display = quickPriceContext.managed ? 'block' : 'none';
+    document.getElementById('quick-price-special').value = saleMoney(snake.specialPrice) ?? '';
+    document.getElementById('quick-price-floor').value = floor ?? '';
+    document.getElementById('quick-price-error').textContent = '';
+    document.getElementById('quick-price-overlay').classList.add('show');
+    (quickPriceContext.managed ? document.getElementById('quick-price-special') : original).focus();
+  } catch (error) { showToast('❌ 無法開啟價格：' + error.message); }
+};
+window.closeQuickPrice = () => { document.getElementById('quick-price-overlay').classList.remove('show'); quickPriceContext = null; };
+document.getElementById('quick-price-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!quickPriceContext) return;
+  const context = quickPriceContext;
+  const original = document.getElementById('quick-price-original').value;
+  const special = document.getElementById('quick-price-special').value;
+  const floorText = document.getElementById('quick-price-floor').value;
+  const floor = floorText === '' ? null : saleMoney(floorText);
+  const error = document.getElementById('quick-price-error');
+  if (saleMoney(original) === null || (special !== '' && saleMoney(special) === null) || (floorText !== '' && floor === null)) { error.textContent = '請輸入有效的整數金額。'; return; }
+  const effective = saleMoney(special === '' ? original : special);
+  if (floor !== null && floor > effective) { error.textContent = '底價不能高於目前售價或特價。'; return; }
+  const button = document.getElementById('quick-price-save'); button.disabled = true;
+  try {
+    const patch = await saveQuickPrice({ sdk: reliabilitySDK, db, snakeId: context.id, expectedState: context.expectedState, expectedFloor: context.expectedFloor, price: context.managed ? context.rawPrice : original, specialPrice: special, floor });
+    snakeLocalPatch(context.id, { ...patch, updatedAt: new Date() });
+    autoMarkdownLoaded = false;
+    closeQuickPrice(); showToast('✅ 價格已儲存');
+  } catch (e) { error.textContent = '儲存失敗：' + e.message; }
+  finally { button.disabled = false; }
+});
 
 let statusSaving = false;
 window.saveStatus = async () => {
@@ -2575,10 +2618,7 @@ window.deleteBreedingGroup = async (id) => {
 const AUTO_MARKDOWN_REF = doc(db, 'im_cost_params', 'auto_markdown');
 
 function amdPriceNumber(s) {
-  const raw = String((s?.specialPrice ?? s?.price) ?? '').trim();
-  if (!raw) return null;
-  const digits = raw.replace(/[^0-9]/g, '');
-  return digits ? Number(digits) : null;
+  return effectiveSalePrice(s || {});
 }
 function amdNowIso() { return new Date().toISOString(); }
 function amdMsFromConfig(cfg) {
@@ -2638,7 +2678,9 @@ function amdEsc(s) {
 function amdIsCandidate(s) {
   if (s.status !== 'sale' || s.breedingPartnerId || s.autoMarkdownExcluded === true) return false;
   const price = amdPriceNumber(s);
-  if (price === null || price <= Math.max(0, Number(autoMarkdownConfig.floorPrice || 0))) return false;
+  const individualFloor = autoMarkdownConfig.individualFloors?.[String(s.id)];
+  if (individualFloor != null && (!Number.isSafeInteger(individualFloor) || individualFloor < 0)) return false;
+  if (price === null || price <= Math.max(0, Number(autoMarkdownConfig.floorPrice || 0), individualFloor ?? 0)) return false;
   return !autoMarkdownConfig.onceOnly || !(Number(s.autoMarkdownCount || 0) > 0);
 }
 function amdCandidates() {
@@ -2666,6 +2708,7 @@ async function loadAutoMarkdownConfig(force=false) {
         minPct:Math.max(1, Math.min(90, Number(d.minPct || 5))),
         maxPct:Math.max(1, Math.min(90, Number(d.maxPct || 15))),
         floorPrice:Math.max(0, Number(d.floorPrice || 0)),
+        individualFloors: d.individualFloors || {},
         onceOnly:d.onceOnly !== false,
         nextRunAt:String(d.nextRunAt || ''),
         lastRunAt:String(d.lastRunAt || ''),

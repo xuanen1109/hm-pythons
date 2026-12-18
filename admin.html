@@ -1881,6 +1881,25 @@
     </div>
   </div>
 </div>
+<!-- QUICK PRICING -->
+<div class="modal-overlay" id="quick-price-overlay">
+  <form class="modal" id="quick-price-form" role="dialog" aria-modal="true" aria-labelledby="quick-price-title" style="width:420px;max-width:calc(100vw - 32px)">
+    <div class="modal-title" id="quick-price-title">調整價格</div>
+    <div class="modal-sub" id="quick-price-name"></div>
+    <label class="form-label" for="quick-price-original">售價（NT$）</label>
+    <input class="form-input" id="quick-price-original" type="number" min="0" step="1" inputmode="numeric" required>
+    <p id="quick-price-managed" style="display:none;font-size:12px;color:var(--muted)">售價由銷售紀錄管理，請至銷售紀錄修改。</p>
+    <label class="form-label" for="quick-price-special" style="margin-top:12px">特價（NT$，可留空）</label>
+    <input class="form-input" id="quick-price-special" type="number" min="0" step="1" inputmode="numeric">
+    <label class="form-label" for="quick-price-floor" style="margin-top:12px">底價（NT$，可留空）</label>
+    <input class="form-input" id="quick-price-floor" type="number" min="0" step="1" inputmode="numeric">
+    <p style="font-size:12px;color:var(--muted);line-height:1.6">自動降價不會低於底價；若有設定共同底價，會採用較高者。底價不會顯示在官網。</p>
+    <p id="quick-price-error" role="alert" style="font-size:12px;color:#8b0000"></p>
+    <button class="modal-save" type="submit" id="quick-price-save">儲存價格</button>
+    <button type="button" class="modal-cancel" onclick="closeQuickPrice()" style="width:100%;border:0;background:none">取消</button>
+  </form>
+</div>
+
 <!-- STATUS MODAL -->
 <div class="modal-overlay" id="modal-overlay">
   <div class="modal">
