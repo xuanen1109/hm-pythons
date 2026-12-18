@@ -1,3 +1,4 @@
+import { assertWebsiteState } from './website-projection.mjs';
 // Shared write services. All Firestore reads finish before the first transaction write.
 export const normalizeCode = value => String(value || '').trim().toUpperCase();
 export const stableDocumentId = value => encodeURIComponent(normalizeCode(value));
@@ -118,7 +119,7 @@ export async function runMarkdownRound({ sdk, db, configRef, expectedNextRunAt, 
     const skip = cause => ({ changed: false, skipped: cause, config: latest, rows: [] });
     if (String(latest.nextRunAt || '') !== String(expectedNextRunAt || '')) return skip('此輪已由另一個分頁處理，已更新畫面');
     if (reason === 'scheduled' && (!latest.enabled || !latest.nextRunAt || new Date(latest.nextRunAt).getTime() > now)) return skip('尚未到執行時間或已停用');
-    const config = markdownConfig(reason === 'manual' ? { ...latest, ...overrides } : latest);
+    const config = markdownConfig(reason === 'manual' ? { ...latest, ...overrides, individualFloors: latest.individualFloors } : latest);
     const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
     const rows = [], writes = [];
     const at = new Date(now).toISOString();
@@ -129,7 +130,11 @@ export async function runMarkdownRound({ sdk, db, configRef, expectedNextRunAt, 
       if (!Number.isFinite(oldPrice) || oldPrice <= 0) continue;
       const min = Math.min(config.minPct, config.maxPct), max = Math.max(config.minPct, config.maxPct);
       const pct = Math.floor(random() * (max - min + 1)) + min;
-      const newPrice = Math.max(Math.ceil(config.floorPrice / 10) * 10, Math.round(oldPrice * (1 - pct / 100) / 10) * 10);
+      const rawFloor = config.individualFloors?.[ids[index]];
+      // Malformed stored limits must never allow an unintended markdown.
+      if (rawFloor != null && (!Number.isSafeInteger(rawFloor) || rawFloor < 0)) continue;
+      const floor = Math.max(Math.ceil(config.floorPrice / 10) * 10, rawFloor ?? 0);
+      const newPrice = Math.max(floor, Math.round(oldPrice * (1 - pct / 100) / 10) * 10);
       if (newPrice >= oldPrice) continue;
       const patch = { specialPrice: String(newPrice), autoMarkdownCount: (Number(row.autoMarkdownCount) || 0) + 1, autoMarkdownLastPct: pct, autoMarkdownPreviousPrice: String(oldPrice), autoMarkdownLastAt: sdk.serverTimestamp(), updatedAt: sdk.serverTimestamp() };
       writes.push({ ref: refs[index], patch });
@@ -140,5 +145,28 @@ export async function runMarkdownRound({ sdk, db, configRef, expectedNextRunAt, 
     for (const write of writes) tx.update(write.ref, write.patch);
     tx.set(configRef, { ...next, updatedAt: sdk.serverTimestamp() }, { merge: true });
     return { changed: rows.length > 0, config: next, rows };
+  });
+}
+
+// Private per-animal floors and public prices commit together.
+export async function saveQuickPrice({ sdk, db, snakeId, expectedState, expectedFloor, price, specialPrice, floor }) {
+  return sdk.runTransaction(db, async tx => {
+    const snakeRef = sdk.doc(db, 'snakes', snakeId);
+    const configRef = sdk.doc(db, 'im_cost_params', 'auto_markdown');
+    const [snakeSnap, configSnap] = await Promise.all([tx.get(snakeRef), tx.get(configRef)]);
+    if (!snakeSnap.exists()) throw new Error('個體已不存在，請重新載入');
+    const snake = snakeSnap.data();
+    assertWebsiteState(snake, expectedState);
+    const config = configSnap.data() || {};
+    const floors = { ...(config.individualFloors || {}) };
+    if ((floors[snakeId] ?? null) !== expectedFloor) throw new Error('底價已由其他視窗修改，請重新開啟');
+    if ((snake.fromIM === true || snake.dataCenterManaged === true) && price !== String(snake.price ?? '')) throw new Error('此售價由銷售紀錄管理，請在銷售紀錄修改');
+    if (floor === null) delete floors[snakeId]; else floors[snakeId] = floor;
+    const patch = { specialPrice, updatedAt: sdk.serverTimestamp() };
+    if (!(snake.fromIM === true || snake.dataCenterManaged === true)) patch.price = price;
+    tx.update(snakeRef, patch);
+    if (configSnap.exists()) tx.update(configRef, { individualFloors: floors, updatedAt: sdk.serverTimestamp() });
+    else tx.set(configRef, { individualFloors: floors, updatedAt: sdk.serverTimestamp() });
+    return patch;
   });
 }
