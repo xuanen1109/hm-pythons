@@ -187,6 +187,7 @@
             <button class="submit-btn" style="width:auto;padding:10px 18px;white-space:nowrap;" onclick="startBreedingGroupSelection()">🧬 新增繁殖組</button>
             <button id="label-print-btn" class="submit-btn" style="width:auto;padding:10px 18px;white-space:nowrap;" onclick="printSelectedLabels()">🏷️ 列印貼紙 <span id="label-print-count">0</span></button>
             <button id="consignment-create-btn" class="submit-btn" style="width:auto;padding:10px 18px;white-space:nowrap;" type="button" onclick="imOpenConsignmentFromSaleSnakes()">🤝 建立寄賣單 <span id="consignment-select-count">0</span></button>
+            <button class="submit-btn" style="width:auto;padding:10px 18px;white-space:nowrap;" type="button" onclick="openRestorePrices()">↩ 恢復原價</button>
             <button class="submit-btn" style="width:auto;padding:10px 18px;white-space:nowrap;" onclick="exportSaleText()">📋 匯出待售文字</button>
             <button class="submit-btn" style="width:auto;padding:10px 18px;white-space:nowrap;" onclick="exportSaleTextNoPrice()">📋 匯出無售價</button>
             <button class="submit-btn" style="width:auto;padding:10px 18px;white-space:nowrap;" onclick="openAuctionPromoModal()">🔨 競標宣傳</button>
@@ -1881,6 +1882,19 @@
     </div>
   </div>
 </div>
+<!-- RESTORE ORIGINAL PRICES -->
+<div class="modal-overlay" id="restore-prices-overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="restore-prices-title" style="width:460px;max-width:calc(100vw - 32px);max-height:85vh;overflow-y:auto">
+    <div class="modal-title" id="restore-prices-title">恢復原價</div>
+    <p id="restore-prices-summary" class="modal-sub"></p>
+    <div id="restore-prices-list" style="max-height:34vh;overflow-y:auto;font-size:12px;line-height:1.8;border:1px solid #e9ddd4;border-radius:6px;padding:8px 10px"></div>
+    <p style="font-size:12px;color:var(--muted);line-height:1.7">只處理未售出的個體，繁殖組價格可能跟著變動；不修改已售紀錄和底價。自動降價若仍啟用，之後可能再次降價。</p>
+    <p id="restore-prices-error" role="alert" style="font-size:12px;color:#8b0000"></p>
+    <button class="modal-save" type="button" id="restore-prices-save" onclick="confirmRestorePrices()">確認恢復原價</button>
+    <button type="button" class="modal-cancel" onclick="closeRestorePrices()" style="width:100%;border:0;background:none">取消</button>
+  </div>
+</div>
+
 <!-- QUICK PRICING -->
 <div class="modal-overlay" id="quick-price-overlay">
   <form class="modal" id="quick-price-form" role="dialog" aria-modal="true" aria-labelledby="quick-price-title" style="width:420px;max-width:calc(100vw - 32px)">

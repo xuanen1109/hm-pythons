@@ -1,4 +1,5 @@
 import { assertWebsiteState } from './website-projection.mjs';
+import { saleMoney } from './sale-pricing.mjs';
 // Shared write services. All Firestore reads finish before the first transaction write.
 export const normalizeCode = value => String(value || '').trim().toUpperCase();
 export const stableDocumentId = value => encodeURIComponent(normalizeCode(value));
@@ -168,5 +169,27 @@ export async function saveQuickPrice({ sdk, db, snakeId, expectedState, expected
     if (configSnap.exists()) tx.update(configRef, { individualFloors: floors, updatedAt: sdk.serverTimestamp() });
     else tx.set(configRef, { individualFloors: floors, updatedAt: sdk.serverTimestamp() });
     return patch;
+  });
+}
+
+// Restore the confirmed snapshot in a single transaction; a conflict changes nothing.
+export async function restoreOriginalPrices({ sdk, db, items }) {
+  if (!items.length) return 0;
+  if (items.length > 400) throw new Error('個體超過 400 隻，請先聯絡管理員處理；沒有變更任何價格');
+  const ids = items.map(item => String(item.id));
+  if (new Set(ids).size !== ids.length) throw new Error('個體清單重複，請重新整理');
+  return sdk.runTransaction(db, async tx => {
+    const refs = ids.map(id => sdk.doc(db, 'snakes', id));
+    const snapshots = await Promise.all(refs.map(ref => tx.get(ref)));
+    const changes = snapshots.map((snapshot, index) => {
+      if (!snapshot.exists()) throw new Error('個體已不存在，請重新整理');
+      const snake = snapshot.data();
+      assertWebsiteState(snake, items[index].expectedState);
+      const base = saleMoney(snake.price), special = saleMoney(snake.specialPrice);
+      if (!['ready', 'sale', 'reserved', 'auction'].includes(snake.status) || base === null || special === null || base === special) throw new Error('個體狀態或價格已變動，請重新整理');
+      return { specialPrice: String(base), updatedAt: sdk.serverTimestamp() };
+    });
+    changes.forEach((patch, index) => tx.update(refs[index], patch));
+    return changes.length;
   });
 }
