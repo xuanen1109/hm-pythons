@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant" class="hb-locked">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>棲所後台</title>
+<link rel="icon" href="../assets/favicon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div class="root">
+
+<!-- Sign-in gate (Google, HM admin list) -->
+<div id="gate" class="root" style="display:flex; align-items:center; justify-content:center; padding:48px 20px">
+<main style="width:100%; max-width:420px">
+<div class="panel" style="display:flex; flex-direction:column; gap:20px; padding:32px">
+<div style="display:flex; align-items:center; gap:10px">
+<img class="amark" src="../assets/logo.jpg" alt="" style="width:40px">
+<span style="font-size:20px; font-weight:800; letter-spacing:.06em">棲所</span>
+<span style="font-size:14px; font-weight:500; color:#6E665F">後台</span>
+</div>
+<div style="display:flex; flex-direction:column; gap:4px">
+<h1 class="h1">登入後台</h1>
+<p class="psub" style="margin:0">用 HM 後台同一組 Google 帳號登入。只有管理員名單裡的帳號可以進來。</p>
+</div>
+<p class="err" id="gate-msg" role="status"></p>
+<button type="button" class="btn btn-red btn-full" id="gate-login">用 Google 帳號登入</button>
+<a href="../../admin.html" class="btn btn-line btn-full">回 HM 後台</a>
+<p class="hint">在 LINE 裡打開的話無法用 Google 登入，請改用 Safari 或 Chrome。</p>
+</div>
+</main>
+</div>
+
+<div class="shell">
+<div class="side">
+<a href="#home" class="abrand"><img class="amark" src="../assets/logo.jpg" alt=""><span class="aword">棲所</span><span class="atag">後台</span></a>
+<nav class="anav" aria-label="後台選單" id="nav">
+<button type="button" data-view="home">總覽</button>
+<button type="button" data-view="animals">個體管理</button>
+<button type="button" data-view="supplies">用品管理</button>
+<button type="button" data-view="shops"><span>店家帳號</span><span class="cnt" hidden></span></button>
+<button type="button" data-view="orders"><span>訂單</span><span class="cnt" hidden></span></button>
+<button type="button" data-view="settings">網站設定</button>
+</nav>
+<div class="sfoot">
+<a href="../" target="_blank" rel="noopener">查看前台</a>
+<a href="../../admin.html">回 HM 後台</a>
+<button type="button" id="logout">登出</button>
+<p class="who" id="who"></p>
+</div>
+</div>
+<main class="amain" id="main">
+<section class="view" id="view-home"></section>
+<section class="view" id="view-animals" hidden></section>
+<section class="view" id="view-animal" hidden></section>
+<section class="view" id="view-supplies" hidden></section>
+<section class="view" id="view-shops" hidden></section>
+<section class="view" id="view-orders" hidden></section>
+<section class="view" id="view-settings" hidden></section>
+</main>
+</div>
+
+<dialog class="dlg" id="supply-dlg" aria-labelledby="supply-h"></dialog>
+<dialog class="dlg" id="shop-dlg" aria-labelledby="shop-h"></dialog>
+<dialog class="dlg dlg-wide" id="order-dlg" aria-labelledby="order-h"></dialog>
+<dialog class="dlg dlg-wide" id="import-dlg" aria-labelledby="import-h"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<input type="file" id="file-pick" accept="image/*" hidden>
+</div>
+<script type="module" src="admin.mjs"></script>
+</body>
+</html>

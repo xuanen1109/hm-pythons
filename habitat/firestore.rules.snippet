@@ -1,0 +1,104 @@
+    // ===== 棲所 HABITAT 後台（T-0061，只給 HM 管理員） =====
+    //
+    // Paste INSIDE the existing  match /databases/{database}/documents { ... },
+    // right after the "HM 批發進口價後台" block. Do not replace the whole file; keep every HM rule.
+    //
+    // Who may use it: reuses isHmWholesaleAdmin() from the wholesale block (verified Google email
+    // on the HM admin list). No second copy of the list here. If that block is ever removed, this
+    // block stops compiling and the Firebase console refuses to publish, so nothing opens up silently.
+    //
+    // Field lists must equal DOC_KEYS in habitat/admin/model.mjs (tests/habitat-rules.test.mjs checks).
+    // Lines marked 【前台上線才打開】 stay commented out until the public site at /habitat/ goes live.
+    function isHabitatAdmin() {
+      return isHmWholesaleAdmin();
+    }
+
+    // Animals: public card fields. Document id = upper-case animal code.
+    match /habitat_animals/{animalId} {
+      allow read, delete: if isHabitatAdmin();
+      // 【前台上線才打開】 allow read: if resource.data.web == true;
+      allow create, update: if isHabitatAdmin()
+        && request.resource.data.keys().hasOnly([
+          'code', 'species', 'morph', 'sex', 'hatch', 'spec', 'country', 'arrive', 'sire', 'dam', 'food',
+          'status', 'web', 'wholesale', 'retail', 'photos', 'records', 'updatedAt'
+        ])
+        && request.resource.data.code == animalId
+        && request.resource.data.status in ['q', 'avail', 'res', 'sold']
+        && request.resource.data.web is bool
+        && (request.resource.data.web == false || request.resource.data.status in ['avail', 'res'])
+        && request.resource.data.photos is list && request.resource.data.photos.size() <= 4
+        && request.resource.data.records is list && request.resource.data.records.size() <= 500;
+    }
+
+    // Memo, dealer price, supplier and cost. Admin only, never public.
+    match /habitat_animals_private/{animalId} {
+      allow read, delete: if isHabitatAdmin();
+      allow create, update: if isHabitatAdmin()
+        && request.resource.data.keys().hasOnly([
+          'code', 'memo', 'dealer', 'supplier', 'quote', 'fx', 'landed', 'updatedAt'
+        ])
+        && (!('code' in request.resource.data) || request.resource.data.code == animalId);
+    }
+
+    match /habitat_supplies/{supplyId} {
+      allow read, delete: if isHabitatAdmin();
+      // 【前台上線才打開】 allow read: if resource.data.web == true;
+      allow create, update: if isHabitatAdmin()
+        && request.resource.data.keys().hasOnly([
+          'code', 'name', 'd', 'cat', 'spec', 'price', 'stock', 'web', 'photo', 'updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.stock in ['ok', 'low', 'out']
+        && request.resource.data.web is bool;
+    }
+
+    // Site settings: one document, "site". Never deleted.
+    match /habitat_settings/{docId} {
+      allow read: if isHabitatAdmin();
+      // 【前台上線才打開】 allow get: if docId == 'site';
+      allow create, update: if isHabitatAdmin()
+        && docId == 'site'
+        && request.resource.data.keys().hasOnly([
+          'notice', 'line', 'company', 'taxId', 'license', 'phone', 'address', 'hours', 'coverUrl', 'latest',
+          'langs', 'fee', 'claim', 'ship', 'pay', 'updatedAt'
+        ]);
+    }
+
+    // Shop accounts (applications and manual entries). Admin only.
+    match /habitat_shops/{shopId} {
+      allow read, delete: if isHabitatAdmin();
+      allow create, update: if isHabitatAdmin()
+        && request.resource.data.keys().hasOnly([
+          'name', 'person', 'phone', 'line', 'email', 'taxId', 'license', 'city', 'address', 'kinds', 'need',
+          'status', 'reason', 'appliedAt', 'reviewedAt', 'source', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.status in ['pending', 'approved', 'rejected'];
+    }
+
+    // Orders. Document id = order number (HB-YYMM-NNN). Admin only.
+    match /habitat_orders/{orderId} {
+      allow read, delete: if isHabitatAdmin();
+      allow create, update: if isHabitatAdmin()
+        && request.resource.data.keys().hasOnly([
+          'number', 'date', 'customer', 'type', 'phone', 'line', 'items', 'shipFee', 'total', 'pay', 'last5',
+          'ship', 'address', 'memo', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.number == orderId
+        && request.resource.data.status in ['pay', 'ship', 'sent', 'done', 'cancel']
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 50
+        && request.resource.data.total is number && request.resource.data.total >= 0;
+    }
+
+    // Order number counter: one document, "orders". Never deleted.
+    match /habitat_counters/{docId} {
+      allow read: if isHabitatAdmin();
+      allow create, update: if isHabitatAdmin()
+        && docId == 'orders'
+        && request.resource.data.keys().hasOnly(['seqs', 'updatedAt'])
+        && request.resource.data.seqs is map;
+    }
+    // ===== 棲所 HABITAT 後台 end =====
