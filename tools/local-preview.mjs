@@ -13,7 +13,7 @@ const server = http.createServer(async (request, response) => {
   try { pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); } catch { return send(400, '無效路徑'); }
   if (pathname === '/') { response.writeHead(302, { Location: '/admin.html' }); return response.end(); }
   if (pathname.split('/').some(segment => segment.startsWith('.')) || pathname.startsWith('/tools/') || pathname.startsWith('/tests/')) return send(404, '找不到檔案');
-  const filename = path.resolve(root, '.' + pathname);
+  const filename = path.resolve(root, '.' + (pathname.endsWith('/') ? pathname + 'index.html' : pathname));
   if (!filename.startsWith(root + path.sep) || !mime[path.extname(filename)]) return send(404, '找不到檔案');
   try {
     if (!(await stat(filename)).isFile()) return send(404, '找不到檔案');

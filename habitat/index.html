@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>棲所 HABITAT｜球蟒與爬蟲進口經銷</title>
+<meta name="description" content="棲所是台灣的爬蟲經銷商，以球蟒為主，也進口守宮、蜥蜴和其他爬蟲。零售、店家批發、海外代購。">
+<meta property="og:title" content="棲所 HABITAT｜球蟒與爬蟲進口經銷">
+<meta property="og:description" content="零售、店家批發、海外代購。到貨個體先檢疫，再建立編號、體重和進食紀錄。">
+<meta property="og:image" content="https://hmpython.netlify.app/habitat/assets/hero.jpg">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap">
+<style>
+body{margin:0;background:#1A1614}
+*{box-sizing:border-box}
+button{font-family:inherit}
+img{display:block}
+.root{background:#FFFFFF;color:#1A1614;font-family:'Noto Sans TC','Noto Sans JP',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.root.lang-en{font-family:'Inter','Noto Sans TC',system-ui,-apple-system,'Segoe UI',sans-serif}
+.root.lang-ja{font-family:'Noto Sans JP','Noto Sans TC',system-ui,-apple-system,'Segoe UI',sans-serif}
+.lang-ja .h1,.lang-ja h2,.lang-ja h3{word-break:auto-phrase}
+.h1{letter-spacing:.02em}
+.lang-en .h1{letter-spacing:-.015em}
+a{color:#1A1614}
+a:hover{color:#B3180A}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1320px;margin:0 auto;padding-inline:clamp(20px,4vw,56px)}
+.notice{background:#B3180A;color:#FFFFFF;padding:10px 16px;text-align:center;font-size:13px;font-weight:500;line-height:1.5}
+.notice:empty{display:none}
+header.top{position:sticky;top:0;z-index:20;background:#FFFFFF;border-bottom:1px solid #E6E0D8}
+.hdr{max-width:1320px;margin:0 auto;padding:10px clamp(20px,4vw,56px);display:flex;flex-wrap:wrap;align-items:center;column-gap:clamp(12px,3vw,36px);row-gap:2px;min-height:76px}
+.brand{order:1;flex:0 0 auto;display:flex;align-items:center;gap:12px;min-height:44px;text-decoration:none;color:#1A1614}
+.brand:hover{color:#1A1614}
+.mark{width:44px;aspect-ratio:465 / 443;border-radius:7.7% / 8.1%;overflow:hidden;flex:0 0 auto;object-fit:cover}
+.brand-word{font-size:22px;font-weight:800;letter-spacing:.06em}
+.hn{order:2;flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:0 26px;overflow-x:auto;white-space:nowrap;font-size:15px;font-weight:500;scrollbar-width:none}
+.hn::-webkit-scrollbar{display:none}
+.hn a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;color:#1A1614}
+.hn a:hover{color:#B3180A}
+.utils{order:3;margin-left:auto;display:flex;align-items:center;gap:2px}
+.ib{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:44px;min-height:44px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#1A1614;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer}
+.ib:hover{background:#F2EEE9;color:#1A1614}
+.menu{position:absolute;right:0;top:48px;z-index:40;min-width:184px;display:flex;flex-direction:column;padding:6px;background:#FFFFFF;border:1px solid #E6E0D8;border-radius:6px;box-shadow:0 14px 34px -14px rgba(26,22,20,.4)}
+.menu[hidden]{display:none}
+[hidden]{display:none !important}
+.lopt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:#1A1614;font-size:14px;font-weight:500;text-align:left;cursor:pointer}
+.lopt:hover{background:#F2EEE9}
+.lopt svg{visibility:hidden}.lopt[aria-pressed="true"] svg{visibility:visible}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:1.5px solid transparent;border-radius:4px;font-size:15px;font-weight:700;line-height:1.3;text-align:center;text-decoration:none;cursor:pointer;transition:background-color .15s,color .15s,border-color .15s}
+.btn-red{background:#B3180A;border-color:#B3180A;color:#FFFFFF}
+.btn-red:hover{background:#8C1207;border-color:#8C1207;color:#FFFFFF}
+.btn-ghost{background:transparent;border-color:rgba(255,255,255,.75);color:#FFFFFF}
+.btn-ghost:hover{background:#FFFFFF;border-color:#FFFFFF;color:#1A1614}
+.btn-line{background:transparent;border-color:#1A1614;color:#1A1614}
+.btn-line:hover{background:#1A1614;border-color:#1A1614;color:#FFFFFF}
+.btn-white{background:#FFFFFF;border-color:#FFFFFF;color:#B3180A}
+.btn-white:hover{background:#1A1614;border-color:#1A1614;color:#FFFFFF}
+.more{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none}
+.chip{min-height:44px;padding:0 18px;border:1px solid #D9D2C9;border-radius:999px;background:#FFFFFF;color:#1A1614;font-size:14px;font-weight:500;cursor:pointer}
+.chip:hover{border-color:#1A1614}
+.chip[aria-pressed="true"]{background:#1A1614;border-color:#1A1614;color:#FFFFFF}
+.pgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:40px 24px}
+.ph{position:relative;display:block;width:100%;padding:0;border:0;cursor:pointer;aspect-ratio:1 / 1;overflow:hidden;border-radius:4px;background:#2A2420}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .35s ease}
+.badge{position:absolute;left:10px;top:10px;padding:4px 9px;border-radius:3px;background:#FFFFFF;color:#1A1614;font-size:12px;font-weight:700;line-height:1.4}
+.badge.res{background:#1A1614;color:#FFFFFF}
+.card{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card:hover .ph img{transform:scale(1.03)}
+.card h3{margin:0;font-size:16px;line-height:1.4;font-weight:700}
+.card .meta{margin:0;font-size:14px;line-height:1.55;color:#5C544E}
+.card .cid{margin:0;font-size:13px;line-height:1.5;color:#6E665F}
+.card .cfoot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;padding-top:10px;border-top:1px solid #E6E0D8}
+.card .price{font-size:15px;line-height:1.5;font-weight:700}
+.sub-link{color:#5C544E;font-size:13px;line-height:1.5}
+.sub-link:hover{color:#B3180A}
+.skel{aspect-ratio:1/1;border-radius:4px;background:#F2EEE9}
+.hero{position:relative;min-height:clamp(520px,44vw,640px);display:flex;align-items:flex-end;overflow:hidden;background:#0F0D0C;color:#FFFFFF}
+.hero-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:25% 50%}
+.hero-scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,13,12,.7) 0%,rgba(15,13,12,.35) 45%,rgba(15,13,12,0) 70%),linear-gradient(0deg,rgba(15,13,12,.6) 0%,rgba(15,13,12,0) 55%);pointer-events:none}
+.hero-body{position:relative;width:100%;padding-top:120px;padding-bottom:clamp(48px,6vw,80px)}
+h2.sec{margin:0;font-size:clamp(24px,2.1vw,30px);line-height:1.3;font-weight:700}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:14px;line-height:1.5}
+.t th,.t td{padding:12px 12px;text-align:left;vertical-align:middle;border-bottom:1px solid #E6E0D8;white-space:nowrap}
+.t thead th{font-size:13px;font-weight:700;color:#5C544E;border-bottom:1.5px solid #1A1614}
+.t tbody th{font-weight:600}
+.t td.sp{white-space:normal}
+.t td.lock{color:#6E665F}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+.art{display:flex;flex-direction:column;gap:6px;padding:18px 0 22px;border-top:1.5px solid #1A1614;text-decoration:none;color:#1A1614}
+.art:hover{color:#B3180A}
+.foot a{color:#D9D2C9;text-decoration:none}
+.foot a:hover{color:#FFFFFF}
+.fcol{display:flex;flex-direction:column;align-items:flex-start}
+.fcol h3{margin:0 0 4px;font-size:14px;line-height:1.5;font-weight:700;color:#FFFFFF}
+.fcol a{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
+.fl{min-height:44px;padding:0 14px;border:1px solid #3A322D;border-radius:4px;background:transparent;color:#D9D2C9;font-size:13px;font-weight:500;cursor:pointer}
+.fl:hover{border-color:#8A8079;color:#FFFFFF}
+.fl[aria-pressed="true"]{border-color:#FFFFFF;color:#FFFFFF;font-weight:700}
+.ws-li{padding:12px 0;border-bottom:1px solid #DDD5CB;font-size:15px;line-height:1.6}
+a:focus-visible,button:focus-visible{outline:2px solid #B3180A;outline-offset:2px}
+.foot a:focus-visible,.foot button:focus-visible,#line a:focus-visible{outline-color:#FFFFFF}
+/* animal detail dialog */
+dialog.detail{border:0;padding:0;border-radius:6px;width:min(960px,94vw);max-height:92vh;color:#1A1614;font-family:inherit}
+dialog.detail::backdrop{background:rgba(15,13,12,.6)}
+.dgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.dpics{background:#2A2420;display:flex;flex-direction:column}
+.dmain{width:100%;aspect-ratio:1/1;object-fit:cover}
+.dthumbs{display:flex;gap:6px;padding:6px;overflow-x:auto}
+.dthumbs button{flex:0 0 64px;height:64px;padding:0;border:2px solid transparent;border-radius:3px;overflow:hidden;cursor:pointer;background:#1A1614}
+.dthumbs button[aria-pressed="true"]{border-color:#FFFFFF}
+.dthumbs img{width:100%;height:100%;object-fit:cover}
+.dbody{padding:28px;display:flex;flex-direction:column;gap:16px;overflow:auto}
+.dl{margin:0}
+.dl>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid #EDE8E2;font-size:14px;line-height:1.6}
+.dl dt{color:#5C544E}.dl dd{margin:0;font-weight:500}
+.dclose{position:absolute;right:10px;top:10px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.92);font-size:24px;line-height:1;cursor:pointer}
+@media (max-width:1240px){.hn{order:4;flex-basis:100%}}
+@media (max-width:760px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}.dgrid{grid-template-columns:1fr}.dbody{padding:20px}}
+@media (max-width:760px){.hero{display:block;min-height:0}.hero-img{position:relative;inset:auto;height:auto;aspect-ratio:4 / 3;object-position:100% 50%}.hero-scrim{display:none}.hero-body{padding-top:28px;padding-bottom:44px}}
+@media (max-width:480px){.mark{width:38px}.brand-word{font-size:18px}.brand{gap:10px}.hide-sm{display:none}}
+@media (prefers-reduced-motion:reduce){.ph img,.btn{transition:none}.card:hover .ph img{transform:none}}
+</style>
+</head>
+<body>
+<div id="top" class="root lang-zh">
+
+<div class="notice" id="notice"></div>
+
+<header class="top">
+<div class="hdr">
+<a href="#top" class="brand" data-t-aria="home">
+<img class="mark" src="assets/logo.jpg" alt="">
+<span class="brand-word" data-t="brand">棲所</span>
+</a>
+<nav class="hn" data-t-aria="navLabel">
+<a href="#arrivals" data-filter="all" data-t="nav.available">現貨個體</a>
+<a href="#arrivals" data-filter="bp" data-t="nav.bp">球蟒</a>
+<a href="#arrivals" data-filter="gk" data-t="nav.gecko">守宮・蜥蜴</a>
+<a href="#arrivals" data-filter="other" data-t="nav.other">其他爬蟲</a>
+<a href="#wholesale" data-t="nav.wholesale">店家批發</a>
+<a href="#about" data-t="nav.about">關於我們</a>
+</nav>
+<div class="utils">
+<div style="position:relative">
+<button type="button" class="ib" id="lang-btn" aria-expanded="false" aria-controls="lang-menu">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9z"></path></svg>
+<span class="sr" data-t="langLabel">切換語言</span><span data-t="short">繁中</span>
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+</button>
+<div class="menu" id="lang-menu" hidden></div>
+</div>
+<a href="#line" class="ib hide-sm line-link" data-t-aria="lineAria"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg></a>
+</div>
+</div>
+</header>
+
+<main>
+<section class="hero">
+<img class="hero-img" id="hero-img" src="assets/hero.jpg" alt="" data-t-alt="img.hero" fetchpriority="high">
+<div class="hero-scrim" aria-hidden="true"></div>
+<div class="wrap hero-body">
+<div style="max-width:640px; display:flex; flex-direction:column; gap:18px">
+<h1 class="h1" style="margin:0; font-size:clamp(34px, 4.2vw, 58px); line-height:1.15; font-weight:800; text-wrap:balance" data-t="hero.title">球蟒與爬蟲進口經銷</h1>
+<p style="margin:0; max-width:560px; font-size:clamp(15px, 1.2vw, 18px); line-height:1.75; color:#EDE7E0; text-wrap:pretty" data-t="hero.text"></p>
+<div style="display:flex; flex-wrap:wrap; gap:12px; margin-top:8px">
+<a href="#arrivals" class="btn btn-red" data-filter="all" data-t="hero.cta1">查看現貨</a>
+<a href="#wholesale" class="btn btn-ghost" data-t="hero.cta2">店家批發</a>
+</div>
+</div>
+</div>
+</section>
+
+<section id="arrivals" style="padding:clamp(56px, 6vw, 88px) 0; scroll-margin-top:80px">
+<div class="wrap">
+<div style="display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:8px 24px">
+<h2 class="sec" data-t="arr.title">最新到貨</h2>
+<button type="button" class="more" id="show-all" style="border:0;background:none;cursor:pointer;color:#1A1614;padding:0"><span data-t="arr.all">查看全部</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+</div>
+<div role="group" id="filters" data-t-aria="arr.filterLabel" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:16px"></div>
+<div class="pgrid" id="grid" style="margin-top:28px" aria-live="polite">
+<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
+</div>
+<p id="empty" hidden style="margin:0; padding:28px 0; font-size:15px; line-height:1.6; color:#5C544E; border-top:1px solid #E6E0D8"></p>
+</div>
+</section>
+
+<section id="wholesale" style="background:#F5F2EE; padding:clamp(56px, 6vw, 96px) 0; scroll-margin-top:80px">
+<div class="wrap" style="display:flex; flex-wrap:wrap; align-items:flex-start; gap:40px 64px">
+<div style="flex:1 1 340px; min-width:0; display:flex; flex-direction:column; gap:18px">
+<h2 class="sec" data-t="ws.title">店家批發</h2>
+<p style="margin:0; font-size:16px; line-height:1.8; color:#3E3632; text-wrap:pretty" data-t="ws.text"></p>
+<ul style="margin:0; padding:0; list-style:none; border-top:1px solid #DDD5CB">
+<li class="ws-li" data-t="ws.b1"></li>
+<li class="ws-li" data-t="ws.b2"></li>
+<li class="ws-li" data-t="ws.b3"></li>
+</ul>
+<div style="display:flex; flex-wrap:wrap; gap:12px">
+<a href="#line" class="btn btn-red line-link" data-t="ws.cta1">申請店家帳號</a>
+<a href="#line" class="btn btn-line line-link" data-t="ws.cta2">LINE 洽詢</a>
+</div>
+</div>
+<div style="flex:1.7 1 520px; min-width:0; padding:24px; background:#FFFFFF; border:1px solid #E6E0D8; border-radius:6px">
+<div style="display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 16px; margin-bottom:12px">
+<h3 style="margin:0; font-size:17px; line-height:1.4; font-weight:700" data-t="ws.tableTitle">可批發的個體</h3>
+<span style="font-size:13px; line-height:1.5; color:#6E665F" data-t="ws.tableNote">價格請用 LINE 詢問</span>
+</div>
+<div style="overflow-x:auto">
+<table class="t" style="width:100%; min-width:600px">
+<thead>
+<tr>
+<th scope="col" style="width:16%" data-t="ws.h.id">編號</th>
+<th scope="col" style="width:13%" data-t="ws.h.origin">來源</th>
+<th scope="col" style="width:31%" data-t="ws.h.species">品種・基因</th>
+<th scope="col" style="width:11%" data-t="ws.h.sex">性別</th>
+<th scope="col" style="width:12%" data-t="ws.h.size">規格</th>
+<th scope="col" style="width:17%" data-t="ws.h.price">批發價</th>
+</tr>
+</thead>
+<tbody id="ws-rows"></tbody>
+</table>
+</div>
+</div>
+</div>
+</section>
+
+<section id="about" style="padding:clamp(56px, 6vw, 96px) 0; scroll-margin-top:80px">
+<div class="wrap" style="display:flex; flex-wrap:wrap; align-items:center; gap:32px 64px">
+<div style="flex:1 1 420px; min-width:0">
+<img src="assets/about.jpg" alt="" data-t-alt="img.about" loading="lazy" style="width:100%; height:auto; aspect-ratio:4 / 3; object-fit:cover; border-radius:4px; background:#E9E3DB">
+</div>
+<div style="flex:1 1 380px; min-width:0; display:flex; flex-direction:column; gap:16px">
+<h2 class="sec" data-t="about.title">關於棲所</h2>
+<p style="margin:0; font-size:16px; line-height:1.8; color:#3E3632; text-wrap:pretty" data-t="about.p1"></p>
+<p style="margin:0; font-size:16px; line-height:1.8; color:#3E3632; text-wrap:pretty" data-t="about.p2"></p>
+</div>
+</div>
+</section>
+
+<!-- 飼養知識：文章還沒寫，先不顯示。文章寫好再拿掉 hidden（頁尾的連結也是）。 -->
+<section id="guides" hidden style="padding:0 0 clamp(56px, 6vw, 96px)">
+<div class="wrap">
+<div style="padding-top:clamp(40px, 5vw, 64px); border-top:1px solid #E6E0D8">
+<h2 class="sec" data-t="guides.title">飼養知識</h2>
+</div>
+<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:0 32px; margin-top:20px">
+<div class="art"><span style="font-size:17px; line-height:1.5; font-weight:700" data-t="guides.a1"></span><span style="font-size:14px; line-height:1.6; color:#5C544E" data-t="guides.d1"></span></div>
+<div class="art"><span style="font-size:17px; line-height:1.5; font-weight:700" data-t="guides.a2"></span><span style="font-size:14px; line-height:1.6; color:#5C544E" data-t="guides.d2"></span></div>
+<div class="art"><span style="font-size:17px; line-height:1.5; font-weight:700" data-t="guides.a3"></span><span style="font-size:14px; line-height:1.6; color:#5C544E" data-t="guides.d3"></span></div>
+</div>
+</div>
+</section>
+
+<section id="line" style="background:#B3180A; color:#FFFFFF; scroll-margin-top:80px">
+<div class="wrap" style="padding-top:clamp(40px, 5vw, 64px); padding-bottom:clamp(40px, 5vw, 64px); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:20px 40px">
+<div style="flex:1 1 420px; min-width:0; display:flex; flex-direction:column; gap:8px">
+<h2 style="margin:0; font-size:clamp(22px, 2vw, 28px); line-height:1.3; font-weight:700" data-t="line.title">加入 LINE 官方帳號</h2>
+<p style="margin:0; font-size:15px; line-height:1.7; color:#F6DDD5" data-t="line.text"></p>
+</div>
+<div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px">
+<a href="#line" class="btn btn-white line-link" id="line-cta" target="_blank" rel="noopener" data-t="line.cta">加入好友</a>
+<span style="font-size:14px; line-height:1.5; color:#F6DDD5" id="line-id"></span>
+</div>
+</div>
+</section>
+</main>
+
+<footer class="foot" style="background:#1A1614; color:#D9D2C9">
+<div class="wrap" style="padding-top:clamp(48px, 5vw, 72px); padding-bottom:28px; display:flex; flex-direction:column; gap:40px">
+<div style="display:flex; flex-wrap:wrap; gap:40px 56px">
+<div style="flex:1 1 260px; min-width:0; display:flex; flex-direction:column; gap:14px">
+<a href="#top" style="display:flex; align-items:center; gap:12px; align-self:flex-start; min-height:44px; color:#FFFFFF">
+<img class="mark" src="assets/logo.jpg" alt="" style="width:48px" loading="lazy">
+<span style="font-size:22px; font-weight:800; letter-spacing:.06em" data-t="brand">棲所</span>
+</a>
+<p style="margin:0; font-size:14px; line-height:1.7; color:#BDB5AC" data-t="foot.tagline"></p>
+</div>
+<nav data-t-aria="foot.navLabel" style="flex:3 1 520px; min-width:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap:24px">
+<div class="fcol"><h3 data-t="foot.c1">選購</h3>
+<a href="#arrivals" data-filter="all" data-t="nav.available"></a>
+<a href="#arrivals" data-filter="bp" data-t="nav.bp"></a>
+<a href="#arrivals" data-filter="gk" data-t="nav.gecko"></a>
+</div>
+<div class="fcol"><h3 data-t="foot.c2">店家</h3>
+<a href="#wholesale" data-t="nav.wholesale"></a>
+<a href="#line" class="line-link" data-t="foot.apply"></a>
+</div>
+<div class="fcol"><h3 data-t="foot.c3">客服</h3>
+<a href="#line" class="line-link" data-t="foot.contact"></a>
+</div>
+<div class="fcol"><h3 data-t="foot.c4">關於</h3>
+<a href="#about" data-t="about.title"></a>
+<a href="#guides" data-t="guides.title" hidden></a>
+</div>
+</nav>
+</div>
+<dl id="company" style="margin:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap:16px 32px; padding-top:28px; border-top:1px solid #3A322D; font-size:13px; line-height:1.5"></dl>
+<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px 24px; padding-top:20px; border-top:1px solid #3A322D">
+<span style="font-size:13px; line-height:1.5; color:#A39A91" data-t="foot.copy"></span>
+<div role="group" id="foot-langs" data-t-aria="langLabel" style="display:flex; flex-wrap:wrap; gap:6px"></div>
+</div>
+</div>
+</footer>
+
+<dialog class="detail" id="detail" aria-labelledby="d-title">
+<button type="button" class="dclose" id="d-close" data-t-aria="close">×</button>
+<div class="dgrid">
+<div class="dpics"><img class="dmain" id="d-main" src="" alt=""><div class="dthumbs" id="d-thumbs"></div></div>
+<div class="dbody">
+<div><p class="cid" id="d-code" style="margin:0;font-size:13px;color:#6E665F"></p><h2 id="d-title" style="margin:4px 0 0;font-size:26px;line-height:1.3"></h2></div>
+<dl class="dl" id="d-dl"></dl>
+<div id="d-rec"></div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:auto"><a href="#line" class="btn btn-red line-link" target="_blank" rel="noopener" data-t="d.ask">LINE 詢問這隻</a></div>
+</div>
+</div>
+</dialog>
+
+</div>
+
+<script type="module">
+import { habitatApp, db, loadSettings, loadPublicAnimals, seedPreview, mergeSettings, SPECIES, COUNTRIES, SEX, lineAddUrl, esc, sized, mainPhoto, IS_PREVIEW } from './habitat-core.mjs';
+
+const STR = {
+  zh: {
+    code: "zh-Hant", short: "繁中", brand: "棲所", home: "棲所首頁", navLabel: "主選單", langLabel: "切換語言", lineAria: "LINE 聯絡", close: "關閉",
+    nav: { available: "現貨個體", bp: "球蟒", gecko: "守宮・蜥蜴", other: "其他爬蟲", wholesale: "店家批發", about: "關於我們" },
+    hero: { title: "球蟒與爬蟲進口經銷", text: "零售、店家批發、海外代購都可以。到貨個體會先檢疫，再建立編號、體重和進食紀錄。", cta1: "查看現貨", cta2: "店家批發" },
+    arr: { title: "最新到貨", all: "查看全部", filterLabel: "依種類篩選", empty: "這個種類目前沒有現貨。", loadErr: "現貨資料暫時讀不到，請稍後再試，或直接用 LINE 詢問。" },
+    f: { all: "全部", bp: "球蟒", gk: "守宮", other: "其他" },
+    st: { avail: "現貨", res: "已預訂" },
+    hatch: "孵化", idLabel: "編號", price: "私訊詢價", waitlist: "可登記候補", dealer: "店家批發請洽 LINE",
+    ws: { title: "店家批發", text: "寵物店、水族館和爬蟲店可以申請批發帳號。通過後會用 LINE 提供最新報價，依國家、品種、基因、性別和規格分類。",
+      b1: "進口個體附合法文件", b2: "固定編號，可以追查來源", b3: "價格依各國匯率調整", cta1: "申請店家帳號", cta2: "LINE 洽詢",
+      tableTitle: "可批發的個體", tableNote: "價格請用 LINE 詢問", h: { id: "編號", origin: "來源", species: "品種・基因", sex: "性別", size: "規格", price: "批發價" }, locked: "LINE 詢價", none: "目前沒有開放批發的個體。" },
+    sexShort: { M: "公", F: "母", U: "不分" },
+    img: { hero: "深色石板上的球蟒", about: "整排飼養盒的飼養室，工作桌上放著電子秤和一隻球蟒" },
+    about: { title: "關於棲所", p1: "棲所是台灣的爬蟲經銷商，以球蟒為主，也進口守宮、蜥蜴和其他爬蟲。", p2: "每隻個體到貨後先檢疫，再給固定編號。購買後可以查看牠的親代、體重、進食和蛻皮紀錄。" },
+    guides: { title: "飼養知識", a1: "球蟒新手入門：飼養箱、溫度和濕度", d1: "第一次養球蟒要準備的東西，一次整理。", a2: "看懂基因名稱：Banana、Pied、Clown", d2: "常見基因的外觀差異和遺傳方式。", a3: "到貨後第一週要注意什麼", d3: "先讓牠安靜適應環境，再開始餵食。" },
+    line: { title: "加入 LINE 官方帳號", text: "新到貨、預訂和寄送時間，會先在 LINE 通知。", cta: "加入好友", id: "LINE 帳號：" },
+    d: { species: "品種", sex: "性別", hatch: "孵化", spec: "規格", origin: "來源", sire: "父", dam: "母", food: "食物", rec: "最近紀錄", ask: "LINE 詢問這隻" },
+    foot: { tagline: "台灣爬蟲進口、零售與批發。", navLabel: "頁尾選單", c1: "選購", c2: "店家", c3: "客服", c4: "關於", apply: "申請帳號", contact: "聯絡我們",
+      company: "公司名稱", taxId: "統一編號", license: "許可證字號", address: "地址", hours: "營業時間", phone: "電話", copy: "© 2026 棲所。保留所有權利。" }
+  },
+  en: {
+    code: "en", short: "EN", brand: "HABITAT", home: "Habitat home", navLabel: "Main menu", langLabel: "Language", lineAria: "Contact on LINE", close: "Close",
+    nav: { available: "Available", bp: "Ball Pythons", gecko: "Geckos & Lizards", other: "Other Reptiles", wholesale: "Wholesale", about: "About" },
+    hero: { title: "Ball python and reptile distributor in Taiwan", text: "Retail, dealer wholesale and import orders. Every animal is quarantined on arrival, then given an ID with weight and feeding records.", cta1: "Shop available animals", cta2: "Wholesale" },
+    arr: { title: "New arrivals", all: "View all", filterLabel: "Filter by type", empty: "Nothing in this category right now.", loadErr: "We couldn't load the animals right now. Please try again later or ask us on LINE." },
+    f: { all: "All", bp: "Ball pythons", gk: "Geckos", other: "Other" },
+    st: { avail: "Available", res: "Reserved" },
+    hatch: "hatch", idLabel: "ID", price: "Price on request", waitlist: "Join the waitlist", dealer: "Dealers: ask on LINE",
+    ws: { title: "Wholesale for shops", text: "Pet shops, aquarium stores and reptile shops can apply for a dealer account. Once approved, we send our latest prices on LINE, sorted by country, species, morph, sex and size.",
+      b1: "Legal import documents for every animal", b2: "Permanent IDs that trace each source", b3: "Prices follow exchange rates", cta1: "Apply for a dealer account", cta2: "Ask on LINE",
+      tableTitle: "Animals open for wholesale", tableNote: "Ask for prices on LINE", h: { id: "ID", origin: "Origin", species: "Species · Morph", sex: "Sex", size: "Size", price: "Dealer price" }, locked: "Ask on LINE", none: "No wholesale animals listed right now." },
+    sexShort: { M: "Male", F: "Female", U: "Unsexed" },
+    img: { hero: "Ball python resting on dark slate", about: "Animal room with racks of tubs, and a scale and a ball python on the work table" },
+    about: { title: "About Habitat", p1: "Habitat is a reptile distributor in Taiwan. We focus on ball pythons and also import geckos, lizards and other reptiles.", p2: "Every animal is quarantined when it arrives and given a permanent ID. After purchase you can see its parents, weight, feeding and shedding records." },
+    guides: { title: "Care guides", a1: "Ball python basics: enclosure, temperature and humidity", d1: "What to prepare before your first ball python.", a2: "Reading morph names: Banana, Pied, Clown", d2: "How common morphs look and how they are inherited.", a3: "The first week after your animal arrives", d3: "Let it settle in quietly before the first feeding." },
+    line: { title: "Follow us on LINE", text: "New arrivals, reservations and shipping dates are announced on LINE first.", cta: "Add friend", id: "LINE ID: " },
+    d: { species: "Species", sex: "Sex", hatch: "Hatched", spec: "Size", origin: "Origin", sire: "Sire", dam: "Dam", food: "Food", rec: "Recent records", ask: "Ask about this one on LINE" },
+    foot: { tagline: "Reptile imports, retail and wholesale in Taiwan.", navLabel: "Footer menu", c1: "Shop", c2: "Dealers", c3: "Help", c4: "About", apply: "Apply for an account", contact: "Contact",
+      company: "Company", taxId: "Tax ID", license: "Licence no.", address: "Address", hours: "Opening hours", phone: "Phone", copy: "© 2026 Habitat. All rights reserved." }
+  },
+  ja: {
+    code: "ja", short: "日本語", brand: "HABITAT", home: "HABITAT ホーム", navLabel: "メインメニュー", langLabel: "言語", lineAria: "LINEでお問い合わせ", close: "閉じる",
+    nav: { available: "在庫個体", bp: "ボールパイソン", gecko: "ヤモリ・トカゲ", other: "その他の爬虫類", wholesale: "卸売", about: "会社案内" },
+    hero: { title: "ボールパイソンと爬虫類の輸入・販売", text: "台湾から、小売・業者様向け卸売・海外からの取り寄せに対応しています。入荷した個体は検疫後、個体番号・体重・給餌記録を管理しています。", cta1: "在庫個体を見る", cta2: "卸売のご案内" },
+    arr: { title: "新着個体", all: "すべて見る", filterLabel: "種類で絞り込む", empty: "現在この種類の在庫はありません。", loadErr: "在庫情報を読み込めませんでした。時間をおいて再度お試しいただくか、LINEでお問い合わせください。" },
+    f: { all: "すべて", bp: "ボールパイソン", gk: "ヤモリ", other: "その他" },
+    st: { avail: "在庫あり", res: "予約済み" },
+    hatch: "年孵化", idLabel: "個体番号", price: "価格はお問い合わせ", waitlist: "キャンセル待ち受付中", dealer: "業者価格は LINE でお問い合わせ",
+    ws: { title: "業者様向け卸売", text: "ペットショップ・アクアショップ・爬虫類ショップ様は、業者アカウントをお申し込みいただけます。承認後は、国・種類・モルフ・性別・サイズ別の最新価格を LINE でお送りします。",
+      b1: "輸入個体は正規の書類付き", b2: "個体番号で仕入れ元を追跡できます", b3: "価格は各国の為替に合わせて調整", cta1: "業者アカウントを申し込む", cta2: "LINEで問い合わせる",
+      tableTitle: "卸売対象の個体", tableNote: "価格は LINE でお問い合わせください", h: { id: "個体番号", origin: "原産国", species: "種類・モルフ", sex: "性別", size: "サイズ", price: "卸価格" }, locked: "LINE でお問い合わせ", none: "現在、卸売対象の個体はありません。" },
+    sexShort: { M: "オス", F: "メス", U: "不明" },
+    img: { hero: "黒いスレートの上のボールパイソン", about: "飼育ケースが並ぶ飼育室。作業台にはスケールとボールパイソン" },
+    about: { title: "HABITATについて", p1: "HABITAT（棲所）は台湾の爬虫類ディストリビューターです。ボールパイソンを中心に、ヤモリやトカゲなどの爬虫類も輸入しています。", p2: "入荷した個体はすべて検疫を行い、個体番号を付けて管理しています。ご購入後は親個体・体重・給餌・脱皮の記録をご確認いただけます。" },
+    guides: { title: "飼育ガイド", a1: "ボールパイソン飼育の基本：ケージ・温度・湿度", d1: "初めてお迎えする前に準備するもの。", a2: "モルフ名の読み方：バナナ・パイド・クラウン", d2: "代表的なモルフの見た目と遺伝のしくみ。", a3: "お迎え後1週間の過ごし方", d3: "まずは落ち着かせてから、給餌を始めましょう。" },
+    line: { title: "LINE公式アカウント", text: "新着個体・ご予約・発送日は、LINEで先にお知らせします。", cta: "友だち追加", id: "LINE ID：" },
+    d: { species: "種類", sex: "性別", hatch: "孵化", spec: "サイズ", origin: "原産国", sire: "父", dam: "母", food: "餌", rec: "最近の記録", ask: "この個体についてLINEで問い合わせる" },
+    foot: { tagline: "台湾の爬虫類輸入・小売・卸売。", navLabel: "フッターメニュー", c1: "ショップ", c2: "業者様", c3: "サポート", c4: "会社案内", apply: "アカウント申込", contact: "お問い合わせ",
+      company: "会社名", taxId: "統一番号", license: "許可番号", address: "所在地", hours: "営業時間", phone: "電話番号", copy: "© 2026 HABITAT. All rights reserved." }
+  }
+};
+const LANGS = [{ key: 'zh', label: '繁體中文' }, { key: 'en', label: 'English' }, { key: 'ja', label: '日本語' }];
+const recall = k => { try { return localStorage.getItem('habitat.' + k); } catch { return null; } };
+const store = (k, v) => { try { localStorage.setItem('habitat.' + k, v); } catch {} };
+const get = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
+
+let lang = recall('lang') in STR ? recall('lang') : 'zh';
+let filter = 'all';
+let showAll = false;
+let settings = mergeSettings();
+let animals = null;
+let loadFailed = false;
+const $ = id => document.getElementById(id);
+
+function t(path) { return get(STR[lang], path) ?? get(STR.zh, path) ?? ''; }
+function enabledLangs() { return LANGS.filter(l => l.key === 'zh' || settings.langs[l.key] !== false); }
+
+function applyText() {
+  const root = $('top');
+  root.className = 'root lang-' + lang;
+  document.documentElement.lang = t('code');
+  document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll('[data-t-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.tAria)));
+  document.querySelectorAll('[data-t-alt]').forEach(el => el.setAttribute('alt', t(el.dataset.tAlt)));
+  // Notice bar: the text set in the admin (written in Chinese), in every language. Empty hides the bar.
+  $('notice').textContent = settings.notice || '';
+  const langBtn = (cls) => enabledLangs().map(l => `<button type="button" class="${cls}" lang="${l.key === 'zh' ? 'zh-Hant' : l.key}" aria-pressed="${l.key === lang}" data-lang="${l.key}">${cls === 'lopt' ? `<span>${l.label}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B3180A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>` : l.label}</button>`).join('');
+  $('lang-menu').innerHTML = langBtn('lopt');
+  $('foot-langs').innerHTML = langBtn('fl');
+  $('filters').innerHTML = ['all', 'bp', 'gk', 'other'].map(k => `<button type="button" class="chip" aria-pressed="${k === filter}" data-chip="${k}">${esc(t('f.' + k))}</button>`).join('');
+  renderLine();
+  renderCompany();
+  renderGrid();
+  renderWholesale();
+}
+
+function speciesName(a) { return SPECIES[a.species]?.[lang] || SPECIES.other[lang]; }
+function animalMeta(a) {
+  const parts = [speciesName(a), SEX[a.sex]?.[lang] || '', a.hatch ? (lang === 'en' ? `${a.hatch} hatch` : lang === 'ja' ? `${a.hatch}年孵化` : `${a.hatch} 孵化`) : '', a.spec];
+  return parts.filter(Boolean).join(lang === 'en' ? ' · ' : '・');
+}
+function priceText(a) {
+  if (a.status === 'res') return t('waitlist');
+  if (a.retail && String(a.retail).trim()) return 'NT$ ' + Number(String(a.retail).replace(/[^\d.]/g, '')).toLocaleString('en-US');
+  return t('price');
+}
+
+function renderGrid() {
+  const grid = $('grid'), empty = $('empty');
+  if (!animals) return;
+  let list = animals.filter(a => filter === 'all' || (SPECIES[a.species]?.group || 'other') === filter);
+  const limit = Number(settings.latest) || 4;
+  const total = list.length;
+  if (!showAll) list = list.slice(0, limit);
+  $('show-all').hidden = showAll || total <= limit;
+  grid.innerHTML = list.map((a, i) => {
+    const pic = mainPhoto(a.photos);
+    return `<article class="card">
+<button type="button" class="ph" data-open="${esc(a.id)}" aria-label="${esc(a.morph)} ${esc(a.code)}">${pic ? `<img src="${esc(sized(pic, 600))}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}">` : ''}<span class="badge${a.status === 'res' ? ' res' : ''}">${esc(t('st.' + a.status))}</span></button>
+<div style="display:flex; flex-direction:column; gap:4px"><h3>${esc(a.morph || speciesName(a))}</h3><p class="meta">${esc(animalMeta(a))}</p><p class="cid">${esc(t('idLabel'))} ${esc(a.code)}</p></div>
+<div class="cfoot"><span class="price">${esc(priceText(a))}</span><a href="#wholesale" class="sub-link">${esc(t('dealer'))}</a></div>
+</article>`;
+  }).join('');
+  empty.hidden = list.length > 0;
+  empty.textContent = loadFailed ? t('arr.loadErr') : t('arr.empty');
+}
+
+function renderWholesale() {
+  const rows = (animals || []).filter(a => a.wholesale).slice(0, 6);
+  $('ws-rows').innerHTML = rows.length ? rows.map(a => `<tr><th scope="row">${esc(a.code)}</th><td>${esc(COUNTRIES[a.country]?.[lang] || '')}</td><td class="sp">${esc(speciesName(a))} ${esc(a.morph || '')}</td><td>${esc(STR[lang].sexShort[a.sex] || '')}</td><td>${esc(a.spec || '')}</td><td class="lock">${esc(t('ws.locked'))}</td></tr>`).join('')
+    : `<tr><td colspan="6" style="color:#6E665F">${esc(animals ? t('ws.none') : '…')}</td></tr>`;
+}
+
+function renderLine() {
+  const url = lineAddUrl(settings.line);
+  document.querySelectorAll('.line-link').forEach(a => {
+    if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; } else { a.href = '#line'; a.removeAttribute('target'); }
+  });
+  $('line-id').textContent = settings.line ? t('line.id') + settings.line : '';
+}
+
+function renderCompany() {
+  const fields = ['company', 'taxId', 'license', 'address', 'hours', 'phone'].filter(k => String(settings[k] || '').trim());
+  $('company').hidden = !fields.length;
+  $('company').innerHTML = fields.map(k => `<div><dt style="color:#A39A91">${esc(t('foot.' + k))}</dt><dd style="margin:4px 0 0; color:#E8E2DB">${k === 'phone' ? `<a href="tel:${esc(String(settings.phone).replace(/[^\d+]/g, ''))}">${esc(settings.phone)}</a>` : esc(settings[k])}</dd></div>`).join('');
+}
+
+function openDetail(id) {
+  const a = animals?.find(x => x.id === id);
+  if (!a) return;
+  const pics = (a.photos || []).filter(Boolean);
+  const main = $('d-main');
+  const show = i => { main.src = sized(pics[i], 1000) || ''; main.alt = `${a.morph} ${a.code}`; $('d-thumbs').querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(i === j))); };
+  $('d-thumbs').innerHTML = pics.length > 1 ? pics.map((p, i) => `<button type="button" data-pic="${i}" aria-label="${i + 1}"><img src="${esc(sized(p, 160))}" alt=""></button>`).join('') : '';
+  $('d-thumbs').onclick = e => { const b = e.target.closest('[data-pic]'); if (b) show(Number(b.dataset.pic)); };
+  main.hidden = !pics.length;
+  if (pics.length) show(0);
+  $('d-code').textContent = `${t('idLabel')} ${a.code}　${t('st.' + a.status)}`;
+  $('d-title').textContent = a.morph || speciesName(a);
+  const rows = [['species', speciesName(a)], ['sex', a.sex === 'U' ? SEX.U[lang] : SEX[a.sex]?.[lang]], ['hatch', a.hatch], ['spec', a.spec], ['origin', COUNTRIES[a.country]?.[lang]], ['sire', a.sire], ['dam', a.dam], ['food', a.food]].filter(([, v]) => v);
+  $('d-dl').innerHTML = rows.map(([k, v]) => `<div><dt>${esc(t('d.' + k))}</dt><dd>${esc(v)}</dd></div>`).join('') + `<div><dt>${esc(lang === 'en' ? 'Price' : lang === 'ja' ? '価格' : '價格')}</dt><dd>${esc(priceText(a))}</dd></div>`;
+  const recs = (a.records || []).slice().sort((x, y) => String(y.d).localeCompare(String(x.d))).slice(0, 6);
+  $('d-rec').innerHTML = recs.length ? `<h3 style="margin:0 0 6px;font-size:15px">${esc(t('d.rec'))}</h3><dl class="dl">${recs.map(r => `<div><dt>${esc(r.d)}</dt><dd>${esc(r.k)}・${esc(r.v)}</dd></div>`).join('')}</dl>` : '';
+  $('detail').showModal();
+}
+
+document.addEventListener('click', e => {
+  const f = e.target.closest('[data-filter]');
+  if (f) { filter = f.dataset.filter; showAll = filter !== 'all'; applyText(); }
+  const chip = e.target.closest('[data-chip]');
+  if (chip) { filter = chip.dataset.chip; renderGrid(); $('filters').querySelectorAll('[data-chip]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chip === filter))); }
+  const lb = e.target.closest('[data-lang]');
+  if (lb) { lang = lb.dataset.lang; store('lang', lang); $('lang-menu').hidden = true; $('lang-btn').setAttribute('aria-expanded', 'false'); applyText(); }
+  const open = e.target.closest('[data-open]');
+  if (open) openDetail(open.dataset.open);
+  if (!e.target.closest('#lang-btn') && !e.target.closest('#lang-menu')) { $('lang-menu').hidden = true; $('lang-btn').setAttribute('aria-expanded', 'false'); }
+});
+$('lang-btn').addEventListener('click', () => { const m = $('lang-menu'); m.hidden = !m.hidden; $('lang-btn').setAttribute('aria-expanded', String(!m.hidden)); });
+$('show-all').addEventListener('click', () => { showAll = true; renderGrid(); });
+$('d-close').addEventListener('click', () => $('detail').close());
+$('detail').addEventListener('click', e => { if (e.target === $('detail')) $('detail').close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('lang-menu').hidden) { $('lang-menu').hidden = true; $('lang-btn').focus(); } });
+
+applyText();
+
+(async () => {
+  const database = db(habitatApp());
+  try { await seedPreview(database); } catch (e) { console.warn('[habitat] preview seed failed', e); }
+  try { settings = await loadSettings(database); } catch (e) { console.warn('[habitat] settings unavailable, using defaults', e); }
+  if (settings.coverUrl) $('hero-img').src = sized(settings.coverUrl, 1800);
+  if (!enabledLangs().some(l => l.key === lang)) lang = 'zh';
+  try { animals = await loadPublicAnimals(database); } catch (e) { console.error('[habitat] animals unavailable', e); animals = []; loadFailed = true; }
+  applyText();
+})();
+</script>
+</body>
+</html>
