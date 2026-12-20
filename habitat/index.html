@@ -7,7 +7,7 @@
 <meta name="description" content="棲所是台灣的爬蟲經銷商，以球蟒為主，也進口守宮、蜥蜴和其他爬蟲。零售、店家批發、海外代購。">
 <meta property="og:title" content="棲所 HABITAT｜球蟒與爬蟲進口經銷">
 <meta property="og:description" content="零售、店家批發、海外代購。到貨個體先檢疫，再建立編號、體重和進食紀錄。">
-<meta property="og:image" content="assets/hero.jpg">
+<meta property="og:image" content="https://hmpython.netlify.app/habitat/assets/hero.jpg">
 <link rel="icon" href="assets/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap">
@@ -43,6 +43,7 @@ header.top{position:sticky;top:0;z-index:20;background:#FFFFFF;border-bottom:1px
 .ib:hover{background:#F2EEE9;color:#1A1614}
 .menu{position:absolute;right:0;top:48px;z-index:40;min-width:184px;display:flex;flex-direction:column;padding:6px;background:#FFFFFF;border:1px solid #E6E0D8;border-radius:6px;box-shadow:0 14px 34px -14px rgba(26,22,20,.4)}
 .menu[hidden]{display:none}
+[hidden]{display:none !important}
 .lopt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:#1A1614;font-size:14px;font-weight:500;text-align:left;cursor:pointer}
 .lopt:hover{background:#F2EEE9}
 .lopt svg{visibility:hidden}.lopt[aria-pressed="true"] svg{visibility:visible}
@@ -201,8 +202,8 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 </div>
 <div style="flex:1.7 1 520px; min-width:0; padding:24px; background:#FFFFFF; border:1px solid #E6E0D8; border-radius:6px">
 <div style="display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 16px; margin-bottom:12px">
-<h3 style="margin:0; font-size:17px; line-height:1.4; font-weight:700" data-t="ws.tableTitle">批發報價（預覽）</h3>
-<span style="font-size:13px; line-height:1.5; color:#6E665F" data-t="ws.tableNote">登入後顯示價格</span>
+<h3 style="margin:0; font-size:17px; line-height:1.4; font-weight:700" data-t="ws.tableTitle">可批發的個體</h3>
+<span style="font-size:13px; line-height:1.5; color:#6E665F" data-t="ws.tableNote">價格請用 LINE 詢問</span>
 </div>
 <div style="overflow-x:auto">
 <table class="t" style="width:100%; min-width:600px">
@@ -236,7 +237,8 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 </div>
 </section>
 
-<section id="guides" style="padding:0 0 clamp(56px, 6vw, 96px)">
+<!-- 飼養知識：文章還沒寫，先不顯示。文章寫好再拿掉 hidden（頁尾的連結也是）。 -->
+<section id="guides" hidden style="padding:0 0 clamp(56px, 6vw, 96px)">
 <div class="wrap">
 <div style="padding-top:clamp(40px, 5vw, 64px); border-top:1px solid #E6E0D8">
 <h2 class="sec" data-t="guides.title">飼養知識</h2>
@@ -288,7 +290,7 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 </div>
 <div class="fcol"><h3 data-t="foot.c4">關於</h3>
 <a href="#about" data-t="about.title"></a>
-<a href="#guides" data-t="guides.title"></a>
+<a href="#guides" data-t="guides.title" hidden></a>
 </div>
 </nav>
 </div>
@@ -326,10 +328,10 @@ const STR = {
     arr: { title: "最新到貨", all: "查看全部", filterLabel: "依種類篩選", empty: "這個種類目前沒有現貨。", loadErr: "現貨資料暫時讀不到，請稍後再試，或直接用 LINE 詢問。" },
     f: { all: "全部", bp: "球蟒", gk: "守宮", other: "其他" },
     st: { avail: "現貨", res: "已預訂" },
-    hatch: "孵化", idLabel: "編號", price: "私訊詢價", waitlist: "可登記候補", dealer: "店家價：登入查看",
-    ws: { title: "店家批發", text: "寵物店、水族館和爬蟲店可以申請批發帳號。通過後就能在網站上看到最新報價，依國家、品種、基因、性別和規格分類。",
+    hatch: "孵化", idLabel: "編號", price: "私訊詢價", waitlist: "可登記候補", dealer: "店家批發請洽 LINE",
+    ws: { title: "店家批發", text: "寵物店、水族館和爬蟲店可以申請批發帳號。通過後會用 LINE 提供最新報價，依國家、品種、基因、性別和規格分類。",
       b1: "進口個體附合法文件", b2: "固定編號，可以追查來源", b3: "價格依各國匯率調整", cta1: "申請店家帳號", cta2: "LINE 洽詢",
-      tableTitle: "批發報價（預覽）", tableNote: "登入後顯示價格", h: { id: "編號", origin: "來源", species: "品種・基因", sex: "性別", size: "規格", price: "批發價" }, locked: "登入查看", none: "目前沒有開放批發的個體。" },
+      tableTitle: "可批發的個體", tableNote: "價格請用 LINE 詢問", h: { id: "編號", origin: "來源", species: "品種・基因", sex: "性別", size: "規格", price: "批發價" }, locked: "LINE 詢價", none: "目前沒有開放批發的個體。" },
     sexShort: { M: "公", F: "母", U: "不分" },
     img: { hero: "深色石板上的球蟒", about: "整排飼養盒的飼養室，工作桌上放著電子秤和一隻球蟒" },
     about: { title: "關於棲所", p1: "棲所是台灣的爬蟲經銷商，以球蟒為主，也進口守宮、蜥蜴和其他爬蟲。", p2: "每隻個體到貨後先檢疫，再給固定編號。購買後可以查看牠的親代、體重、進食和蛻皮紀錄。" },
@@ -346,10 +348,10 @@ const STR = {
     arr: { title: "New arrivals", all: "View all", filterLabel: "Filter by type", empty: "Nothing in this category right now.", loadErr: "We couldn't load the animals right now. Please try again later or ask us on LINE." },
     f: { all: "All", bp: "Ball pythons", gk: "Geckos", other: "Other" },
     st: { avail: "Available", res: "Reserved" },
-    hatch: "hatch", idLabel: "ID", price: "Price on request", waitlist: "Join the waitlist", dealer: "Dealer price: log in",
-    ws: { title: "Wholesale for shops", text: "Pet shops, aquarium stores and reptile shops can apply for a dealer account. Once approved, you can see our latest prices online, sorted by country, species, morph, sex and size.",
+    hatch: "hatch", idLabel: "ID", price: "Price on request", waitlist: "Join the waitlist", dealer: "Dealers: ask on LINE",
+    ws: { title: "Wholesale for shops", text: "Pet shops, aquarium stores and reptile shops can apply for a dealer account. Once approved, we send our latest prices on LINE, sorted by country, species, morph, sex and size.",
       b1: "Legal import documents for every animal", b2: "Permanent IDs that trace each source", b3: "Prices follow exchange rates", cta1: "Apply for a dealer account", cta2: "Ask on LINE",
-      tableTitle: "Price list (preview)", tableNote: "Prices shown after login", h: { id: "ID", origin: "Origin", species: "Species · Morph", sex: "Sex", size: "Size", price: "Dealer price" }, locked: "Log in", none: "No wholesale animals listed right now." },
+      tableTitle: "Animals open for wholesale", tableNote: "Ask for prices on LINE", h: { id: "ID", origin: "Origin", species: "Species · Morph", sex: "Sex", size: "Size", price: "Dealer price" }, locked: "Ask on LINE", none: "No wholesale animals listed right now." },
     sexShort: { M: "Male", F: "Female", U: "Unsexed" },
     img: { hero: "Ball python resting on dark slate", about: "Animal room with racks of tubs, and a scale and a ball python on the work table" },
     about: { title: "About Habitat", p1: "Habitat is a reptile distributor in Taiwan. We focus on ball pythons and also import geckos, lizards and other reptiles.", p2: "Every animal is quarantined when it arrives and given a permanent ID. After purchase you can see its parents, weight, feeding and shedding records." },
@@ -366,10 +368,10 @@ const STR = {
     arr: { title: "新着個体", all: "すべて見る", filterLabel: "種類で絞り込む", empty: "現在この種類の在庫はありません。", loadErr: "在庫情報を読み込めませんでした。時間をおいて再度お試しいただくか、LINEでお問い合わせください。" },
     f: { all: "すべて", bp: "ボールパイソン", gk: "ヤモリ", other: "その他" },
     st: { avail: "在庫あり", res: "予約済み" },
-    hatch: "年孵化", idLabel: "個体番号", price: "価格はお問い合わせ", waitlist: "キャンセル待ち受付中", dealer: "業者価格：ログインで表示",
-    ws: { title: "業者様向け卸売", text: "ペットショップ・アクアショップ・爬虫類ショップ様は、業者アカウントをお申し込みいただけます。承認後は、国・種類・モルフ・性別・サイズ別の最新価格をサイト上でご覧いただけます。",
+    hatch: "年孵化", idLabel: "個体番号", price: "価格はお問い合わせ", waitlist: "キャンセル待ち受付中", dealer: "業者価格は LINE でお問い合わせ",
+    ws: { title: "業者様向け卸売", text: "ペットショップ・アクアショップ・爬虫類ショップ様は、業者アカウントをお申し込みいただけます。承認後は、国・種類・モルフ・性別・サイズ別の最新価格を LINE でお送りします。",
       b1: "輸入個体は正規の書類付き", b2: "個体番号で仕入れ元を追跡できます", b3: "価格は各国の為替に合わせて調整", cta1: "業者アカウントを申し込む", cta2: "LINEで問い合わせる",
-      tableTitle: "卸価格表（プレビュー）", tableNote: "ログイン後に価格を表示", h: { id: "個体番号", origin: "原産国", species: "種類・モルフ", sex: "性別", size: "サイズ", price: "卸価格" }, locked: "ログインで表示", none: "現在、卸売対象の個体はありません。" },
+      tableTitle: "卸売対象の個体", tableNote: "価格は LINE でお問い合わせください", h: { id: "個体番号", origin: "原産国", species: "種類・モルフ", sex: "性別", size: "サイズ", price: "卸価格" }, locked: "LINE でお問い合わせ", none: "現在、卸売対象の個体はありません。" },
     sexShort: { M: "オス", F: "メス", U: "不明" },
     img: { hero: "黒いスレートの上のボールパイソン", about: "飼育ケースが並ぶ飼育室。作業台にはスケールとボールパイソン" },
     about: { title: "HABITATについて", p1: "HABITAT（棲所）は台湾の爬虫類ディストリビューターです。ボールパイソンを中心に、ヤモリやトカゲなどの爬虫類も輸入しています。", p2: "入荷した個体はすべて検疫を行い、個体番号を付けて管理しています。ご購入後は親個体・体重・給餌・脱皮の記録をご確認いただけます。" },
@@ -403,8 +405,8 @@ function applyText() {
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
   document.querySelectorAll('[data-t-aria]').forEach(el => el.setAttribute('aria-label', t(el.dataset.tAria)));
   document.querySelectorAll('[data-t-alt]').forEach(el => el.setAttribute('alt', t(el.dataset.tAlt)));
-  // Notice bar text is maintained in Chinese from the admin; other languages use the design copy.
-  $('notice').textContent = lang === 'zh' ? settings.notice : (lang === 'en' ? 'Wholesale: approved dealer accounts can view our latest price list.' : '卸売のご案内：業者アカウントの承認後、最新の卸価格をご覧いただけます。');
+  // Notice bar: the text set in the admin (written in Chinese), in every language. Empty hides the bar.
+  $('notice').textContent = settings.notice || '';
   const langBtn = (cls) => enabledLangs().map(l => `<button type="button" class="${cls}" lang="${l.key === 'zh' ? 'zh-Hant' : l.key}" aria-pressed="${l.key === lang}" data-lang="${l.key}">${cls === 'lopt' ? `<span>${l.label}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B3180A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>` : l.label}</button>`).join('');
   $('lang-menu').innerHTML = langBtn('lopt');
   $('foot-langs').innerHTML = langBtn('fl');

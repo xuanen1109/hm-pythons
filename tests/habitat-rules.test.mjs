@@ -1,5 +1,5 @@
-// 棲所 HABITAT: the Firestore rules snippet must accept exactly what the admin writes,
-// and the habitat folder must not carry its own copy of the admin email list.
+// 棲所 HABITAT: the Firestore rules snippet must accept exactly what the admin writes, open only
+// what the public site reads, and the habitat folder must not carry its own copy of the admin email list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -53,13 +53,19 @@ test('照片、紀錄、訂單品項的上限，和後台一樣', () => {
   assert.match(orders, new RegExp(`items\\.size\\(\\) <= ${LIMITS.orderItems}\\b`));
 });
 
-test('每一條允許都要先是管理員；前台公開讀取還沒打開', () => {
-  const allows = [...rules.matchAll(/allow\s+([a-z, ]+):\s*if\s+([^;]+);/g)];
-  assert.ok(allows.length >= 14, '規則條數不對，可能沒讀到');
-  for (const [whole, , condition] of allows) {
-    assert.ok(condition.trim().startsWith('isHabitatAdmin()'), `這條沒有先檢查管理員：${whole.replace(/\s+/g, ' ')}`);
-  }
-  assert.doesNotMatch(rules, /resource\.data\.web == true/);
+// The public site /habitat/ may read exactly two things: animals shown on the site, and the settings document.
+// Private costs, shops, orders, counters and supplies stay admin-only.
+const PUBLIC = [
+  ['habitat_animals', 'read', 'resource.data.web == true'],
+  ['habitat_settings', 'get', "docId == 'site'"],
+];
+test('前台只開放兩種公開讀取（前台顯示的個體、網站設定），其他每一條都要先是管理員', () => {
+  const allows = Object.values(COLLECTIONS).flatMap(collection =>
+    [...block(collection).matchAll(/allow\s+([a-z, ]+):\s*if\s+([^;]+);/g)]
+      .map(([, ops, condition]) => [collection, ops.trim(), condition.trim()]));
+  assert.ok(allows.length >= 16, '規則條數不對，可能沒讀到');
+  const open = allows.filter(([, , condition]) => !condition.startsWith('isHabitatAdmin()'));
+  assert.deepEqual(open, PUBLIC, '公開的規則和預期不一樣');
   assert.match(rules, /function isHabitatAdmin\(\)\s*\{\s*return isHmWholesaleAdmin\(\);\s*\}/);
 });
 

@@ -8,7 +8,9 @@
     // block stops compiling and the Firebase console refuses to publish, so nothing opens up silently.
     //
     // Field lists must equal DOC_KEYS in habitat/admin/model.mjs (tests/habitat-rules.test.mjs checks).
-    // Lines marked 【前台上線才打開】 stay commented out until the public site at /habitat/ goes live.
+    // Public site /habitat/ (live with the admin, boss 2026-12-20): anyone may read animals whose
+    // 前台顯示 switch is on (web == true) and the settings document "site". Nothing else is public.
+    // Supplies stay admin-only until a supplies page exists (line marked 【用品頁上線才打開】).
     function isHabitatAdmin() {
       return isHmWholesaleAdmin();
     }
@@ -16,7 +18,7 @@
     // Animals: public card fields. Document id = upper-case animal code.
     match /habitat_animals/{animalId} {
       allow read, delete: if isHabitatAdmin();
-      // 【前台上線才打開】 allow read: if resource.data.web == true;
+      allow read: if resource.data.web == true;   // public site: only animals shown on the site
       allow create, update: if isHabitatAdmin()
         && request.resource.data.keys().hasOnly([
           'code', 'species', 'morph', 'sex', 'hatch', 'spec', 'country', 'arrive', 'sire', 'dam', 'food',
@@ -42,7 +44,7 @@
 
     match /habitat_supplies/{supplyId} {
       allow read, delete: if isHabitatAdmin();
-      // 【前台上線才打開】 allow read: if resource.data.web == true;
+      // 【用品頁上線才打開】 allow read: if resource.data.web == true;
       allow create, update: if isHabitatAdmin()
         && request.resource.data.keys().hasOnly([
           'code', 'name', 'd', 'cat', 'spec', 'price', 'stock', 'web', 'photo', 'updatedAt'
@@ -56,7 +58,7 @@
     // Site settings: one document, "site". Never deleted.
     match /habitat_settings/{docId} {
       allow read: if isHabitatAdmin();
-      // 【前台上線才打開】 allow get: if docId == 'site';
+      allow get: if docId == 'site';   // public site: notice bar, LINE, company details
       allow create, update: if isHabitatAdmin()
         && docId == 'site'
         && request.resource.data.keys().hasOnly([
