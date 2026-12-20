@@ -22,7 +22,7 @@ const state = {
   sTab: 'all', sQ: '',
   shTab: 'pending', shSel: '', shRejecting: false,
   oTab: 'all', oSel: '',
-  edit: null, editPrivate: {}, editIsNew: false, recTab: 'all', dirty: false, lastHash: 'home'
+  edit: null, editPrivate: {}, editIsNew: false, justCreated: '', recTab: 'all', dirty: false, lastHash: 'home'
 };
 let unsubs = [];
 
@@ -337,7 +337,9 @@ async function openAnimal(id) {
   }
   state.editIsNew = false;
   const found = state.animals.find(a => a.id === id);
-  if (!found && !state.ready.animals) { $('view-animal').innerHTML = '<div class="content"><p class="empty">載入中…</p></div>'; document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'view-animal'; }); setTimeout(() => { if (state.view === 'animal' && !state.edit) openAnimal(id); }, 400); return; }
+  // An animal saved a moment ago may not be in the list yet: wait for it instead of showing 找不到.
+  if (!found && (!state.ready.animals || state.justCreated === id)) { $('view-animal').innerHTML = '<div class="content"><p class="empty">載入中…</p></div>'; document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'view-animal'; }); setTimeout(() => { if (state.view === 'animal' && !state.edit) openAnimal(id); }, 400); return; }
+  state.justCreated = '';
   if (!found) { $('view-animal').innerHTML = head('找不到這隻個體', '可能已經被刪掉了。', '<a href="#animals" class="btn btn-line">回個體管理</a>'); document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'view-animal'; }); return; }
   state.edit = JSON.parse(JSON.stringify(found));
   state.edit.photos = M.normalizePhotos(state.edit.photos);
@@ -483,6 +485,7 @@ async function saveAnimal(btn) {
       state.dirty = false;
       toast(`已新增 ${checked.pub.code}`);
       state.editIsNew = false;
+      state.justCreated = checked.id;
       location.hash = 'animal/' + encodeURIComponent(checked.id);
     } else {
       await save(database, COL.animals, state.edit.id, checked.pub);

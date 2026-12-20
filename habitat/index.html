@@ -325,7 +325,7 @@ const STR = {
     code: "zh-Hant", short: "繁中", brand: "棲所", home: "棲所首頁", navLabel: "主選單", langLabel: "切換語言", lineAria: "LINE 聯絡", close: "關閉",
     nav: { available: "現貨個體", bp: "球蟒", gecko: "守宮・蜥蜴", other: "其他爬蟲", wholesale: "店家批發", about: "關於我們" },
     hero: { title: "球蟒與爬蟲進口經銷", text: "零售、店家批發、海外代購都可以。到貨個體會先檢疫，再建立編號、體重和進食紀錄。", cta1: "查看現貨", cta2: "店家批發" },
-    arr: { title: "最新到貨", all: "查看全部", filterLabel: "依種類篩選", empty: "這個種類目前沒有現貨。", loadErr: "現貨資料暫時讀不到，請稍後再試，或直接用 LINE 詢問。" },
+    arr: { title: "最新到貨", all: "查看全部", filterLabel: "依種類篩選", empty: "這個種類目前沒有現貨。", emptyAll: "目前沒有現貨。", loadErr: "現貨資料暫時讀不到，請稍後再試，或直接用 LINE 詢問。" },
     f: { all: "全部", bp: "球蟒", gk: "守宮", other: "其他" },
     st: { avail: "現貨", res: "已預訂" },
     hatch: "孵化", idLabel: "編號", price: "私訊詢價", waitlist: "可登記候補", dealer: "店家批發請洽 LINE",
@@ -345,7 +345,7 @@ const STR = {
     code: "en", short: "EN", brand: "HABITAT", home: "Habitat home", navLabel: "Main menu", langLabel: "Language", lineAria: "Contact on LINE", close: "Close",
     nav: { available: "Available", bp: "Ball Pythons", gecko: "Geckos & Lizards", other: "Other Reptiles", wholesale: "Wholesale", about: "About" },
     hero: { title: "Ball python and reptile distributor in Taiwan", text: "Retail, dealer wholesale and import orders. Every animal is quarantined on arrival, then given an ID with weight and feeding records.", cta1: "Shop available animals", cta2: "Wholesale" },
-    arr: { title: "New arrivals", all: "View all", filterLabel: "Filter by type", empty: "Nothing in this category right now.", loadErr: "We couldn't load the animals right now. Please try again later or ask us on LINE." },
+    arr: { title: "New arrivals", all: "View all", filterLabel: "Filter by type", empty: "Nothing in this category right now.", emptyAll: "Nothing available right now.", loadErr: "We couldn't load the animals right now. Please try again later or ask us on LINE." },
     f: { all: "All", bp: "Ball pythons", gk: "Geckos", other: "Other" },
     st: { avail: "Available", res: "Reserved" },
     hatch: "hatch", idLabel: "ID", price: "Price on request", waitlist: "Join the waitlist", dealer: "Dealers: ask on LINE",
@@ -365,7 +365,7 @@ const STR = {
     code: "ja", short: "日本語", brand: "HABITAT", home: "HABITAT ホーム", navLabel: "メインメニュー", langLabel: "言語", lineAria: "LINEでお問い合わせ", close: "閉じる",
     nav: { available: "在庫個体", bp: "ボールパイソン", gecko: "ヤモリ・トカゲ", other: "その他の爬虫類", wholesale: "卸売", about: "会社案内" },
     hero: { title: "ボールパイソンと爬虫類の輸入・販売", text: "台湾から、小売・業者様向け卸売・海外からの取り寄せに対応しています。入荷した個体は検疫後、個体番号・体重・給餌記録を管理しています。", cta1: "在庫個体を見る", cta2: "卸売のご案内" },
-    arr: { title: "新着個体", all: "すべて見る", filterLabel: "種類で絞り込む", empty: "現在この種類の在庫はありません。", loadErr: "在庫情報を読み込めませんでした。時間をおいて再度お試しいただくか、LINEでお問い合わせください。" },
+    arr: { title: "新着個体", all: "すべて見る", filterLabel: "種類で絞り込む", empty: "現在この種類の在庫はありません。", emptyAll: "現在、在庫はありません。", loadErr: "在庫情報を読み込めませんでした。時間をおいて再度お試しいただくか、LINEでお問い合わせください。" },
     f: { all: "すべて", bp: "ボールパイソン", gk: "ヤモリ", other: "その他" },
     st: { avail: "在庫あり", res: "予約済み" },
     hatch: "年孵化", idLabel: "個体番号", price: "価格はお問い合わせ", waitlist: "キャンセル待ち受付中", dealer: "業者価格は LINE でお問い合わせ",
@@ -445,7 +445,7 @@ function renderGrid() {
 </article>`;
   }).join('');
   empty.hidden = list.length > 0;
-  empty.textContent = loadFailed ? t('arr.loadErr') : t('arr.empty');
+  empty.textContent = loadFailed ? t('arr.loadErr') : t(filter === 'all' ? 'arr.emptyAll' : 'arr.empty');
 }
 
 function renderWholesale() {
