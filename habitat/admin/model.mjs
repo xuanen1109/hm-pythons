@@ -1,15 +1,17 @@
 // 棲所 HABITAT admin — rules for the data, with no screen and no Firebase (tests/habitat-model.test.mjs).
 // Field lists in DOC_KEYS must match habitat/firestore.rules.snippet (a test compares them).
-import { SPECIES, COUNTRIES, SEX, STATUS, SUPPLY_CATS, DEFAULT_SETTINGS, docIdFromCode, mergeSettings, SHOP_MAX } from '../habitat-data.mjs';
+import { SPECIES, COUNTRIES, SEX, STATUS, SUPPLY_CATS, DEFAULT_SETTINGS, docIdFromCode, mergeSettings, SHOP_MAX,
+  WHOLESALE_MAX, normEmail, wholesaleRow, wholesaleRows, isWholesale } from '../habitat-data.mjs';
 
-export const LIMITS = { photos: 4, records: 500, importRows: 1000, orderItems: 50, batch: 400 };
+export const LIMITS = { photos: 4, records: 500, importRows: 1000, orderItems: 50, batch: 400, wholesaleRows: WHOLESALE_MAX };
 export const PHOTO_SLOTS = ['主要照片', '背面', '腹面', '頭部'];
 export const RECORD_KINDS = ['體重', '餵食', '蛻皮', '其他'];
 export const STOCK = { ok: '充足', low: '少量', out: '缺貨' };
 export const SHOP_STATUS = {
   pending: { zh: '待審核', cls: 'st-amber' },
   approved: { zh: '已通過', cls: 'st-green' },
-  rejected: { zh: '已退回', cls: 'st-red' }
+  rejected: { zh: '已退回', cls: 'st-red' },
+  stopped: { zh: '已停用', cls: 'st-gray' }   // 通過後又停用：店家不能再登入看批發價（T-0070）
 };
 export const ORDER_STATUS = {
   pay: { zh: '待付款', cls: 'st-amber' },
@@ -34,8 +36,10 @@ export const DOC_KEYS = {
   supplies: ['code', 'name', 'd', 'cat', 'spec', 'price', 'stock', 'web', 'photo', 'updatedAt'],
   settings: ['notice', 'line', 'company', 'taxId', 'license', 'phone', 'address', 'hours', 'coverUrl', 'latest',
     'langs', 'fee', 'claim', 'ship', 'pay', 'updatedAt'],
-  shops: ['name', 'person', 'phone', 'line', 'email', 'taxId', 'license', 'city', 'address', 'kinds', 'need',
+  shops: ['name', 'person', 'phone', 'line', 'email', 'login', 'taxId', 'license', 'city', 'address', 'kinds', 'need',
     'status', 'reason', 'appliedAt', 'reviewedAt', 'source', 'createdAt', 'updatedAt'],
+  dealers: ['shopId', 'name', 'updatedAt'],
+  wholesale: ['rows', 'updatedAt'],
   orders: ['number', 'date', 'customer', 'type', 'phone', 'line', 'items', 'shipFee', 'total', 'pay', 'last5',
     'ship', 'address', 'memo', 'status', 'createdAt', 'updatedAt'],
   counters: ['seqs', 'updatedAt']
@@ -402,7 +406,7 @@ export function validateSupply(draft, { isNew = false, existing = [] } = {}) {
 
 // ---------------------------------------------------------------- dealer accounts
 export function emptyShop(today = '') {
-  return { name: '', person: '', phone: '', line: '', email: '', taxId: '', license: '', city: '', address: '', kinds: '',
+  return { name: '', person: '', phone: '', line: '', email: '', login: '', taxId: '', license: '', city: '', address: '', kinds: '',
     need: '', status: 'pending', reason: '', appliedAt: today, reviewedAt: '', source: 'manual' };
 }
 export function validateShop(input) {
@@ -413,6 +417,7 @@ export function validateShop(input) {
     phone: text(errors, input?.phone, SHOP_MAX.phone, '電話'),
     line: text(errors, input?.line, SHOP_MAX.line, 'LINE ID'),
     email: text(errors, input?.email, SHOP_MAX.email, 'Email'),
+    login: text(errors, input?.login, SHOP_MAX.email, '登入用 Google 信箱').toLowerCase(),
     taxId: text(errors, input?.taxId, SHOP_MAX.taxId, '統一編號'),
     license: text(errors, input?.license, SHOP_MAX.license, '營業登記或許可證字號'),
     city: text(errors, input?.city, SHOP_MAX.city, '縣市'),
@@ -425,6 +430,7 @@ export function validateShop(input) {
     source: input?.source === 'form' ? 'form' : 'manual'
   };
   if (value.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)) errors.push('Email 格式不對。');
+  if (value.login && !normEmail(value.login)) errors.push('登入用 Google 信箱格式不對。');
   if (value.taxId && !/^\d{8}$/.test(value.taxId)) errors.push('統一編號是 8 位數字。');
   for (const key of ['appliedAt', 'reviewedAt']) {
     const d = parseDate(input?.[key]);
@@ -432,9 +438,21 @@ export function validateShop(input) {
   }
   return { ok: errors.length === 0, errors, value };
 }
+// 通過或重新開通時：沒填登入信箱，就先用申請表的 Email（店家用這個 Google 帳號登入看批發價）。
+function openAccess(shop, today, verb) {
+  const login = normEmail(shop.login) || normEmail(shop.email);
+  return { ok: true, patch: { status: 'approved', reason: '', reviewedAt: today, ...(login ? { login } : {}) },
+    message: login ? `已${verb}「${shop.name}」。店家可以用 ${login} 的 Google 帳號登入看批發價。`
+      : `已${verb}「${shop.name}」。還沒有登入信箱：按「編輯資料」填上店家的 Google 信箱，店家才能登入看批發價。` };
+}
 export function shopAction(shop, action, { reason = '', today = '' } = {}) {
-  if (action === 'approve' && shop.status === 'pending') {
-    return { ok: true, patch: { status: 'approved', reason: '', reviewedAt: today }, message: `已通過「${shop.name}」。` };
+  if (action === 'approve' && shop.status === 'pending') return openAccess(shop, today, '通過');
+  if (action === 'resume' && shop.status === 'stopped') return openAccess(shop, today, '重新開通');
+  if (action === 'stop' && shop.status === 'approved') {
+    const why = str(reason);
+    if (!why) return { ok: false, error: '請填停用原因，之後才查得到為什麼停用。' };
+    if (why.length > 200) return { ok: false, error: '停用原因最多 200 個字。' };
+    return { ok: true, patch: { status: 'stopped', reason: why, reviewedAt: today }, message: `已停用「${shop.name}」，店家不能再登入看批發價。` };
   }
   if (action === 'reject' && shop.status === 'pending') {
     const why = str(reason);
@@ -448,8 +466,68 @@ export function shopAction(shop, action, { reason = '', today = '' } = {}) {
   return { ok: false, error: '這家店目前不能這樣操作，請重新整理再試。' };
 }
 export function sortShops(list) {
-  const rank = { pending: 0, approved: 1, rejected: 2 };
-  return [...list].sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || str(b.appliedAt).localeCompare(str(a.appliedAt)) || str(a.name).localeCompare(str(b.name), 'zh-Hant'));
+  const rank = { pending: 0, approved: 1, stopped: 2, rejected: 3 };
+  return [...list].sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4) || str(b.appliedAt).localeCompare(str(a.appliedAt)) || str(a.name).localeCompare(str(b.name), 'zh-Hant'));
+}
+
+// ---------------------------------------------------------------- 店家登入（T-0070）
+// habitat_dealers 照店家資料自動維護：已通過、有登入信箱的店家各一筆（doc id = 信箱，小寫）。
+// 同一個信箱填在兩家已通過的店家，先申請的那家算數，另一家放進 dup，後台會提醒。
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export function planDealers(shops, dealers) {
+  const want = new Map(), dup = [];
+  const approved = (shops || []).filter(s => s?.status === 'approved')
+    .sort((a, b) => byText(str(a.appliedAt), str(b.appliedAt)) || byText(str(a.id), str(b.id)));
+  for (const s of approved) {
+    const email = normEmail(s.login);
+    if (!email) continue;
+    if (want.has(email)) { dup.push({ shopId: s.id, email, owner: want.get(email).shopId }); continue; }
+    want.set(email, { shopId: str(s.id), name: str(s.name).slice(0, 120) });
+  }
+  const have = new Map((dealers || []).map(d => [d.id, d]));
+  const set = [...want].filter(([email, v]) => have.get(email)?.shopId !== v.shopId || have.get(email)?.name !== v.name);
+  const del = [...have.keys()].filter(email => !want.has(email));
+  return { set, del, dup, want };
+}
+
+// 店家價目表（habitat_wholesale/list 的 rows）：照目前的個體重算。批發價先看這個分頁剛存的（pending），
+// 再看價目表裡原本的；兩邊都沒有的列在 missing，要先讀那幾隻的私人資料再算一次。
+export function planWholesale(animals, rows, pending = new Map()) {
+  const known = new Map((rows || []).filter(r => r && typeof r === 'object').map(r => [r.id, r.price]));
+  const missing = [];
+  const out = wholesaleRows(animals, id => {
+    if (pending.has(id)) return pending.get(id);
+    if (known.has(id)) return known.get(id);
+    missing.push(id);
+    return '';
+  });
+  return { rows: out, missing, over: (animals || []).filter(isWholesale).length > LIMITS.wholesaleRows };
+}
+export function sameWholesale(a, b) {
+  const norm = list => JSON.stringify((list || []).map(r => wholesaleRow(r, r?.price)));
+  return norm(a) === norm(b);
+}
+// 存檔時間換成毫秒：Firestore 的 Timestamp、離線預覽的時間、日期字串都可以。
+// 沒有這個欄位算 0（很舊）；null 是剛存、伺服器還沒給時間，回 NaN（當作「剛改過」）。
+export function stampMs(t) {
+  if (t === undefined) return 0;
+  if (t === null) return NaN;
+  if (typeof t?.toMillis === 'function') return t.toMillis();
+  if (typeof t?.toDate === 'function') return t.toDate().getTime();
+  if (typeof t?.seconds === 'number') return t.seconds * 1000 + Math.floor((t.nanoseconds || 0) / 1e6);
+  const n = typeof t === 'string' ? Date.parse(t) : Number(t);
+  return Number.isFinite(n) ? n : 0;
+}
+// 價目表寫好之後才改過的個體（開放批發、沒賣掉）：價目表上的價格可能是舊的，要重讀批發價。
+// 例如在別的裝置改的、存完馬上關掉分頁還沒寫進價目表的、上次寫價目表失敗的。
+// listAt：價目表的存檔時間（NaN = 剛寫、伺服器還沒給時間，當作最新）。done：這個分頁核對過的 id → 當時的存檔時間。
+export function staleWholesale(animals, listAt, done = new Map()) {
+  if (Number.isNaN(listAt)) return [];
+  return (animals || []).filter(isWholesale).filter(a => {
+    const t = stampMs(a.updatedAt);
+    if (done.has(a.id) && Object.is(done.get(a.id), t)) return false;
+    return Number.isNaN(t) || t > listAt;
+  }).map(a => a.id);
 }
 
 // ---------------------------------------------------------------- orders

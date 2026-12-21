@@ -8,7 +8,9 @@ export const COL = {
   settings: 'habitat_settings',              // doc "site" — public read
   shops: 'habitat_shops',                    // dealer accounts — admins only
   orders: 'habitat_orders',                  // orders — admins only
-  counters: 'habitat_counters'               // doc "orders": order number sequence per month — admins only
+  counters: 'habitat_counters',              // doc "orders": order number sequence per month — admins only
+  dealers: 'habitat_dealers',                // 店家登入（T-0070）：doc id = 店家的 Google 信箱（小寫）；有這筆才看得到批發價
+  wholesale: 'habitat_wholesale'             // doc "list"：店家價目表，只有開通的店家和管理員讀得到
 };
 
 export const SPECIES = {
@@ -190,4 +192,62 @@ export function publicSupplies(list) {
 // 分類按鈕：只列有用品的分類，順序同後台。
 export function supplyTabs(list) {
   return Object.keys(SUPPLY_CATS).map(key => ({ key, n: (list || []).filter(s => s.cat === key).length })).filter(tab => tab.n > 0);
+}
+
+// ---------------------------------------------------------------- 店家登入看批發價（T-0070）
+// 店家價目表（habitat_wholesale/list）：後台勾了「開放批發」、還沒賣掉的個體，只放前台本來就公開的欄位和批發價，
+// 不放成本、供應商、報價、備註。後台照個體和批發價自動重算，有變才寫入；開通的店家登入後讀這一筆。
+export const WHOLESALE_MAX = 2000;   // 規則也限制最多 2000 列（一筆資料不能超過 1 MB）
+const SPECIES_ORDER = Object.keys(SPECIES);
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);   // 不依語系排序：不同瀏覽器排出來要一模一樣
+
+// Google 信箱：去空白、轉小寫；格式不對就回空字串。
+export function normEmail(value) {
+  const v = String(value ?? '').trim().toLowerCase();
+  return v.length <= SHOP_MAX.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : '';
+}
+
+// 批發價：大於 0 的數字才算有價格，其他一律顯示「LINE 詢價」。
+export function dealerPrice(value) {
+  const n = typeof value === 'number' ? value : Number(String(value ?? '').replace(/[,\s]/g, ''));
+  return String(value ?? '').trim() !== '' && Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : '';
+}
+
+export function wholesaleRow(a, price) {
+  const s = v => String(v ?? '');
+  return { id: s(a?.id), code: s(a?.code), species: s(a?.species), morph: s(a?.morph), sex: s(a?.sex), spec: s(a?.spec),
+    country: s(a?.country), status: s(a?.status), price: dealerPrice(price) };
+}
+
+export function isWholesale(a) {
+  return !!a && a.wholesale === true && a.status !== 'sold' && Object.prototype.hasOwnProperty.call(STATUS, a.status);
+}
+
+// 照品種（和後台同順序）、基因、編號排。
+export function sortWholesale(rows) {
+  const rank = r => { const i = SPECIES_ORDER.indexOf(r.species); return i < 0 ? SPECIES_ORDER.length : i; };
+  return [...rows].sort((a, b) => rank(a) - rank(b) || byText(a.morph, b.morph) || byText(a.code, b.code) || byText(a.id, b.id));
+}
+
+// animals 要帶 id（資料的 id）；priceOf(id) 回傳那隻的批發價。
+export function wholesaleRows(animals, priceOf) {
+  return sortWholesale((animals || []).filter(isWholesale).map(a => wholesaleRow(a, priceOf(a.id)))).slice(0, WHOLESALE_MAX);
+}
+
+// 店家看價目表時的篩選：種類（球蟒、守宮、其他）和關鍵字（編號、品種、基因、規格、產地，不分大小寫，空白分開的每個字都要有）。
+export function filterWholesale(rows, { group = 'all', q = '' } = {}, lang = 'zh') {
+  const words = String(q ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  return (rows || []).filter(r => {
+    if (group !== 'all' && (SPECIES[r.species]?.group || 'other') !== group) return false;
+    if (!words.length) return true;
+    const sp = SPECIES[r.species] || {};
+    const hay = [r.code, r.morph, r.spec, sp.zh, sp.en, sp.ja, COUNTRIES[r.country]?.[lang], COUNTRIES[r.country]?.en].join(' ').toLowerCase();
+    return words.every(w => hay.includes(w));
+  });
+}
+
+// 種類按鈕：全部，加上有個體的種類（球蟒、守宮、其他）。
+export function wholesaleGroups(rows) {
+  const count = g => (rows || []).filter(r => (SPECIES[r.species]?.group || 'other') === g).length;
+  return [{ key: 'all', n: (rows || []).length }, ...['bp', 'gk', 'other'].map(key => ({ key, n: count(key) })).filter(g => g.n > 0)];
 }

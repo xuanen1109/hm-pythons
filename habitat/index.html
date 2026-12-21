@@ -86,6 +86,23 @@ h2.sec{margin:0;font-size:clamp(24px,2.1vw,30px);line-height:1.3;font-weight:700
 .t tbody th{font-weight:600}
 .t td.sp{white-space:normal}
 .t td.lock{color:#6E665F}
+/* 店家登入（T-0070） */
+.dlbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:0 0 16px;padding:14px 16px;background:#F5F2EE;border-radius:6px}
+.dlbar:empty{display:none}
+.dlbar p{margin:0;flex:1 1 260px;font-size:14px;line-height:1.7;color:#3E3632;overflow-wrap:anywhere}
+.dlbar .dlmsg{flex-basis:100%;color:#B3180A}
+.dlacts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.btn-text{min-height:44px;padding:0 4px;border:0;background:none;color:#5C544E;font:inherit;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.btn-text:hover{color:#B3180A}
+.dltools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:0 0 12px}
+.dltools[hidden],.dlcount[hidden]{display:none}
+.dlchips{display:flex;flex-wrap:wrap;gap:8px}
+.dlq{flex:1 1 200px;width:auto;max-width:300px;min-height:44px}
+.t td.pr{font-weight:700;color:#1A1614}
+.wst{display:block;margin-top:2px;font-size:12px;font-weight:500;color:#6E665F}
+.wcode{padding:0;border:0;background:none;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.wcode:hover{color:#B3180A}
+.dlcount{margin:10px 0 0;font-size:13px;color:#6E665F}
 .t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
 .art{display:flex;flex-direction:column;gap:6px;padding:18px 0 22px;border-top:1.5px solid #1A1614;text-decoration:none;color:#1A1614}
 .art:hover{color:#B3180A}
@@ -132,6 +149,20 @@ dialog.guide{width:min(760px,94vw);overflow:auto;overscroll-behavior:contain}
 .gmore{margin-top:36px}
 .gmore h3{margin:0 0 4px;font-size:15px;line-height:1.5;color:#5C544E}
 @media (max-width:560px){dialog.guide{width:100%;max-width:none;height:100%;max-height:none;margin:0;border-radius:0}}
+/* 手機上的批發表：一隻一列，第一行編號和價格，第二行品種・基因，第三行來源、性別、規格；不用左右滑才看得到價格 */
+@media (max-width:560px){
+.wsT{min-width:0 !important}
+.wsT thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.wsT tbody{display:block;border-top:1.5px solid #1A1614}
+.wsT tbody tr{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;padding:12px 0;border-bottom:1px solid #E6E0D8}
+.wsT tbody tr:last-child{border-bottom:0}
+.wsT tbody th,.wsT tbody td{display:block;padding:0;border:0}
+.wsT tbody th{order:1;flex:1 1 auto;min-width:0}
+.wsT tbody td:last-child{order:2;margin-left:auto;text-align:right}
+.wsT tbody td.sp{order:3;flex:1 1 100%}
+.wsT tbody td:nth-child(2),.wsT tbody td:nth-child(4),.wsT tbody td:nth-child(5){order:4;font-size:13px;color:#6E665F}
+.wsT tbody td[colspan]{order:0;flex:1 1 100%;margin:0;text-align:left}
+}
 .dclose{position:absolute;right:10px;top:10px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.92);font-size:24px;line-height:1;cursor:pointer}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px}
 .form[hidden],.ap-done[hidden]{display:none}
@@ -336,10 +367,12 @@ textarea.inp{min-height:120px;resize:vertical}
 <div style="flex:1.7 1 520px; min-width:0; padding:24px; background:#FFFFFF; border:1px solid #E6E0D8; border-radius:6px">
 <div style="display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 16px; margin-bottom:12px">
 <h3 style="margin:0; font-size:17px; line-height:1.4; font-weight:700" data-t="ws.tableTitle">可批發的個體</h3>
-<span style="font-size:13px; line-height:1.5; color:#6E665F" data-t="ws.tableNote">價格請用 LINE 詢問</span>
+<span id="ws-note" style="font-size:13px; line-height:1.5; color:#6E665F">價格請用 LINE 詢問</span>
 </div>
+<div id="dl-bar" class="dlbar"></div>
+<div id="dl-tools" class="dltools" hidden><div id="dl-chips" class="dlchips" role="group" data-t-aria="arr.filterLabel"></div><input id="dl-q" class="inp dlq" type="search" autocomplete="off" enterkeyhint="search"></div>
 <div style="overflow-x:auto">
-<table class="t" style="width:100%; min-width:600px">
+<table class="t wsT" style="width:100%; min-width:600px">
 <thead>
 <tr>
 <th scope="col" style="width:16%" data-t="ws.h.id">編號</th>
@@ -353,6 +386,7 @@ textarea.inp{min-height:120px;resize:vertical}
 <tbody id="ws-rows"></tbody>
 </table>
 </div>
+<p id="dl-count" class="dlcount" aria-live="polite" hidden></p>
 </div>
 </div>
 </section>
@@ -504,7 +538,8 @@ textarea.inp{min-height:120px;resize:vertical}
 
 <script type="module">
 import { habitatApp, db, loadSettings, loadPublicAnimals, seedPreview, mergeSettings, SPECIES, COUNTRIES, SEX, lineAddUrl, esc, sized, mainPhoto, IS_PREVIEW,
-  TW_CITIES, SHOP_KINDS, checkApplication, sendApplication, buyGuide, loadPublicSupplies, supplyTabs } from './habitat-core.mjs';
+  TW_CITIES, SHOP_KINDS, checkApplication, sendApplication, buyGuide, loadPublicSupplies, supplyTabs,
+  getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, loadDealer, loadWholesale, filterWholesale, wholesaleGroups } from './habitat-core.mjs';
 
 const STR = {
   zh: {
@@ -513,11 +548,17 @@ const STR = {
     hero: { title: "球蟒與爬蟲進口經銷", text: "零售、店家批發、海外代購都可以。到貨個體會先檢疫，再建立編號、體重和進食紀錄。", cta1: "查看現貨", cta2: "店家批發" },
     arr: { title: "最新到貨", all: "查看全部", filterLabel: "依種類篩選", empty: "這個種類目前沒有現貨。", emptyAll: "目前沒有現貨。", loadErr: "現貨資料暫時讀不到，請稍後再試，或直接用 LINE 詢問。" },
     f: { all: "全部", bp: "球蟒", gk: "守宮", other: "其他" },
-    st: { avail: "現貨", res: "已預訂" },
+    st: { avail: "現貨", res: "已預訂", q: "檢疫中" },
     hatch: "孵化", idLabel: "編號", price: "私訊詢價", waitlist: "可登記候補", dealer: "店家批發請洽 LINE",
-    ws: { title: "店家批發", text: "寵物店、水族館和爬蟲店可以申請批發帳號。通過後會用 LINE 提供最新報價，依國家、品種、基因、性別和規格分類。",
+    ws: { title: "店家批發", text: "寵物店、水族館和爬蟲店可以申請批發帳號。通過後用 Google 帳號登入，就能在這裡看批發價，依國家、品種、基因、性別和規格分類。",
       b1: "進口個體附合法文件", b2: "固定編號，可以追查來源", b3: "價格依各國匯率調整", cta1: "申請店家帳號", cta2: "LINE 洽詢",
-      tableTitle: "可批發的個體", tableNote: "價格請用 LINE 詢問", h: { id: "編號", origin: "來源", species: "品種・基因", sex: "性別", size: "規格", price: "批發價" }, locked: "LINE 詢價", none: "目前沒有開放批發的個體。" },
+      tableTitle: "可批發的個體", tableNote: "價格請用 LINE 詢問", h: { id: "編號", origin: "來源", species: "品種・基因", sex: "性別", size: "規格", price: "批發價" }, locked: "LINE 詢價", none: "目前沒有開放批發的個體。",
+      dl: { lead: "已開通的店家，登入後這裡會顯示批發價。", login: "店家登入（Google 帳號）", wait: "登入中…",
+        hello: "{name}，你好。下面是批發價，訂購請用 LINE 跟我們說。", logout: "登出", switch: "換一個 Google 帳號",
+        none: "這個 Google 帳號（{email}）還沒開通批發價。已經申請的店家，請用 LINE 告訴我們店名和這個信箱；還沒申請的，請先申請店家帳號。",
+        error: "店家登入暫時不能用，請先用 LINE 詢價。", blocked: "瀏覽器擋住了登入視窗。請允許這個網站開新視窗，再按一次「店家登入」。", fail: "登入沒有完成，請再試一次。",
+        inLine: "LINE 裡面不能用 Google 登入。請按「用瀏覽器開啟」，改用手機的瀏覽器登入。", inApp: "這個 App 裡面不能用 Google 登入。請點右上角的選單，選「用瀏覽器開啟」，再登入。", open: "用瀏覽器開啟",
+        note: "價格依匯率調整，訂購前請用 LINE 確認", search: "找編號、品種或基因", count: "顯示 {n} 隻，共 {total} 隻", noMatch: "沒有符合的個體。" } },
     sexShort: { M: "公", F: "母", U: "不分" },
     img: { hero: "深色石板上的球蟒", about: "整排飼養盒的飼養室，工作桌上放著電子秤和一隻球蟒" },
     about: { title: "關於棲所", p1: "棲所是台灣的爬蟲經銷商，以球蟒為主，也進口守宮、蜥蜴和其他爬蟲。", p2: "每隻個體到貨後先檢疫，再給固定編號。購買後可以查看牠的親代、體重、進食和蛻皮紀錄。" },
@@ -564,11 +605,17 @@ const STR = {
     hero: { title: "Ball python and reptile distributor in Taiwan", text: "Retail, dealer wholesale and import orders. Every animal is quarantined on arrival, then given an ID with weight and feeding records.", cta1: "Shop available animals", cta2: "Wholesale" },
     arr: { title: "New arrivals", all: "View all", filterLabel: "Filter by type", empty: "Nothing in this category right now.", emptyAll: "Nothing available right now.", loadErr: "We couldn't load the animals right now. Please try again later or ask us on LINE." },
     f: { all: "All", bp: "Ball pythons", gk: "Geckos", other: "Other" },
-    st: { avail: "Available", res: "Reserved" },
+    st: { avail: "Available", res: "Reserved", q: "In quarantine" },
     hatch: "hatch", idLabel: "ID", price: "Price on request", waitlist: "Join the waitlist", dealer: "Dealers: ask on LINE",
-    ws: { title: "Wholesale for shops", text: "Pet shops, aquarium stores and reptile shops can apply for a dealer account. Once approved, we send our latest prices on LINE, sorted by country, species, morph, sex and size.",
+    ws: { title: "Wholesale for shops", text: "Pet shops, aquarium stores and reptile shops can apply for a dealer account. Once approved, sign in with Google to see dealer prices here, sorted by country, species, morph, sex and size.",
       b1: "Legal import documents for every animal", b2: "Permanent IDs that trace each source", b3: "Prices follow exchange rates", cta1: "Apply for a dealer account", cta2: "Ask on LINE",
-      tableTitle: "Animals open for wholesale", tableNote: "Ask for prices on LINE", h: { id: "ID", origin: "Origin", species: "Species · Morph", sex: "Sex", size: "Size", price: "Dealer price" }, locked: "Ask on LINE", none: "No wholesale animals listed right now." },
+      tableTitle: "Animals open for wholesale", tableNote: "Ask for prices on LINE", h: { id: "ID", origin: "Origin", species: "Species · Morph", sex: "Sex", size: "Size", price: "Dealer price" }, locked: "Ask on LINE", none: "No wholesale animals listed right now.",
+      dl: { lead: "Approved dealers can sign in to see dealer prices here.", login: "Dealer sign-in (Google)", wait: "Signing in…",
+        hello: "Hello, {name}. Dealer prices are listed below. To order, message us on LINE.", logout: "Sign out", switch: "Use another Google account",
+        none: "This Google account ({email}) is not set up for dealer prices yet. If you have applied, send us your shop name and this email on LINE. If not, please apply for a dealer account first.",
+        error: "Dealer sign-in is not available right now. Please ask for prices on LINE.", blocked: "Your browser blocked the sign-in window. Allow pop-ups for this site, then tap “Dealer sign-in” again.", fail: "Sign-in did not finish. Please try again.",
+        inLine: "Google sign-in does not work inside LINE. Tap “Open in browser” to sign in with your phone's browser.", inApp: "Google sign-in does not work inside this app. Open the menu in the top corner, choose “Open in browser”, then sign in.", open: "Open in browser",
+        note: "Prices follow exchange rates. Please confirm on LINE before ordering", search: "Search ID, species or morph", count: "Showing {n} of {total}", noMatch: "No animals match." } },
     sexShort: { M: "Male", F: "Female", U: "Unsexed" },
     img: { hero: "Ball python resting on dark slate", about: "Animal room with racks of tubs, and a scale and a ball python on the work table" },
     about: { title: "About Habitat", p1: "Habitat is a reptile distributor in Taiwan. We focus on ball pythons and also import geckos, lizards and other reptiles.", p2: "Every animal is quarantined when it arrives and given a permanent ID. After purchase you can see its parents, weight, feeding and shedding records." },
@@ -615,11 +662,17 @@ const STR = {
     hero: { title: "ボールパイソンと爬虫類の輸入・販売", text: "台湾から、小売・業者様向け卸売・海外からの取り寄せに対応しています。入荷した個体は検疫後、個体番号・体重・給餌記録を管理しています。", cta1: "在庫個体を見る", cta2: "卸売のご案内" },
     arr: { title: "新着個体", all: "すべて見る", filterLabel: "種類で絞り込む", empty: "現在この種類の在庫はありません。", emptyAll: "現在、在庫はありません。", loadErr: "在庫情報を読み込めませんでした。時間をおいて再度お試しいただくか、LINEでお問い合わせください。" },
     f: { all: "すべて", bp: "ボールパイソン", gk: "ヤモリ", other: "その他" },
-    st: { avail: "在庫あり", res: "予約済み" },
+    st: { avail: "在庫あり", res: "予約済み", q: "検疫中" },
     hatch: "年孵化", idLabel: "個体番号", price: "価格はお問い合わせ", waitlist: "キャンセル待ち受付中", dealer: "業者価格は LINE でお問い合わせ",
-    ws: { title: "業者様向け卸売", text: "ペットショップ・アクアショップ・爬虫類ショップ様は、業者アカウントをお申し込みいただけます。承認後は、国・種類・モルフ・性別・サイズ別の最新価格を LINE でお送りします。",
+    ws: { title: "業者様向け卸売", text: "ペットショップ・アクアショップ・爬虫類ショップ様は、業者アカウントをお申し込みいただけます。承認後は Google アカウントでログインすると、国・種類・モルフ・性別・サイズ別の卸価格をこちらでご覧いただけます。",
       b1: "輸入個体は正規の書類付き", b2: "個体番号で仕入れ元を追跡できます", b3: "価格は各国の為替に合わせて調整", cta1: "業者アカウントを申し込む", cta2: "LINEで問い合わせる",
-      tableTitle: "卸売対象の個体", tableNote: "価格は LINE でお問い合わせください", h: { id: "個体番号", origin: "原産国", species: "種類・モルフ", sex: "性別", size: "サイズ", price: "卸価格" }, locked: "LINE でお問い合わせ", none: "現在、卸売対象の個体はありません。" },
+      tableTitle: "卸売対象の個体", tableNote: "価格は LINE でお問い合わせください", h: { id: "個体番号", origin: "原産国", species: "種類・モルフ", sex: "性別", size: "サイズ", price: "卸価格" }, locked: "LINE でお問い合わせ", none: "現在、卸売対象の個体はありません。",
+      dl: { lead: "承認済みの業者様は、ログインするとここに卸価格が表示されます。", login: "業者ログイン（Google アカウント）", wait: "ログイン中…",
+        hello: "{name} 様、こんにちは。卸価格は下の表のとおりです。ご注文は LINE でご連絡ください。", logout: "ログアウト", switch: "別の Google アカウントを使う",
+        none: "この Google アカウント（{email}）は、まだ卸価格を見られるようになっていません。お申し込み済みの場合は、店名とこのメールアドレスを LINE でお知らせください。まだの場合は、先に業者アカウントをお申し込みください。",
+        error: "業者ログインは現在ご利用いただけません。価格は LINE でお問い合わせください。", blocked: "ブラウザがログイン画面をブロックしました。このサイトのポップアップを許可してから、もう一度「業者ログイン」を押してください。", fail: "ログインが完了しませんでした。もう一度お試しください。",
+        inLine: "LINE の中では Google ログインが使えません。「ブラウザで開く」を押して、スマートフォンのブラウザでログインしてください。", inApp: "このアプリの中では Google ログインが使えません。右上のメニューから「ブラウザで開く」を選んでから、ログインしてください。", open: "ブラウザで開く",
+        note: "価格は為替により変わります。ご注文前に LINE でご確認ください", search: "個体番号・種類・モルフで検索", count: "{total} 匹中 {n} 匹を表示", noMatch: "該当する個体がありません。" } },
     sexShort: { M: "オス", F: "メス", U: "不明" },
     img: { hero: "黒いスレートの上のボールパイソン", about: "飼育ケースが並ぶ飼育室。作業台にはスケールとボールパイソン" },
     about: { title: "HABITATについて", p1: "HABITAT（棲所）は台湾の爬虫類ディストリビューターです。ボールパイソンを中心に、ヤモリやトカゲなどの爬虫類も輸入しています。", p2: "入荷した個体はすべて検疫を行い、個体番号を付けて管理しています。ご購入後は親個体・体重・給餌・脱皮の記録をご確認いただけます。" },
@@ -677,6 +730,14 @@ let supTab = 'all';
 const GUIDE_SLUGS = ['basics', 'morphs', 'first-week'];   // 和 guides.mjs 一樣（測試會比對）
 let guideSlug = '';      // 文章視窗正在顯示的那篇
 let guidesMod = null;
+// 店家登入（T-0070）：開通的店家用 Google 帳號登入，在「店家批發」看批發價。
+// state：out 沒登入｜wait 登入中｜in 已開通｜none 這個帳號沒開通｜error 暫時不能用｜inapp 在 LINE 等 App 的內建瀏覽器裡
+let dealer = { state: 'out', email: '', name: '', rows: null, msg: '' };
+let dlGroup = 'all', dlQ = '';
+let auth = null, authSeq = 0;
+const habitatDb = db(habitatApp());
+// Google 不讓 App 的內建瀏覽器登入：LINE 可以用網址參數改開手機瀏覽器，其他 App 請客人自己選「用瀏覽器開啟」。
+const INAPP = (() => { const ua = navigator.userAgent || ''; return /\bLine\//i.test(ua) ? 'line' : /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|; wv\)/i.test(ua) ? 'app' : ''; })();
 const $ = id => document.getElementById(id);
 
 function t(path) { return get(STR[lang], path) ?? get(STR.zh, path) ?? ''; }
@@ -737,10 +798,101 @@ function renderGrid() {
 }
 
 function renderWholesale() {
+  const isIn = dealer.state === 'in' && Array.isArray(dealer.rows);
+  $('ws-note').textContent = t(isIn ? 'ws.dl.note' : 'ws.tableNote');
+  $('dl-bar').innerHTML = dealerBar();
+  $('dl-tools').hidden = !isIn;
+  $('dl-count').hidden = !isIn;
+  if (isIn) {
+    const q = $('dl-q');
+    q.placeholder = t('ws.dl.search'); q.setAttribute('aria-label', t('ws.dl.search'));
+    if (q.value !== dlQ) q.value = dlQ;
+    $('dl-chips').innerHTML = wholesaleGroups(dealer.rows).map(g => `<button type="button" class="chip" aria-pressed="false" data-dlg="${g.key}">${esc(t('f.' + g.key))}<span class="n">${g.n}</span></button>`).join('');
+    return renderWsRows();
+  }
   const rows = (animals || []).filter(a => a.wholesale).slice(0, 6);
   $('ws-rows').innerHTML = rows.length ? rows.map(a => `<tr><th scope="row">${esc(a.code)}</th><td>${esc(COUNTRIES[a.country]?.[lang] || '')}</td><td class="sp">${esc(speciesName(a))} ${esc(a.morph || '')}</td><td>${esc(STR[lang].sexShort[a.sex] || '')}</td><td>${esc(a.spec || '')}</td><td class="lock">${esc(t('ws.locked'))}</td></tr>`).join('')
     : `<tr><td colspan="6" style="color:#6E665F">${esc(animals ? t('ws.none') : '…')}</td></tr>`;
 }
+// 開通的店家看到的價目表：可以依種類篩選、用關鍵字找。前台有顯示的個體，點編號開詳細資料。
+function renderWsRows() {
+  if (!wholesaleGroups(dealer.rows).some(g => g.key === dlGroup)) dlGroup = 'all';
+  $('dl-chips').querySelectorAll('[data-dlg]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dlg === dlGroup)));
+  const list = filterWholesale(dealer.rows, { group: dlGroup, q: dlQ }, lang);
+  const shown = new Set((animals || []).map(a => a.id));
+  $('ws-rows').innerHTML = list.length ? list.map(r => `<tr><th scope="row">${shown.has(r.id) ? `<button type="button" class="wcode" data-open="${esc(r.id)}">${esc(r.code)}</button>` : esc(r.code)}${r.status === 'avail' ? '' : `<span class="wst">${esc(t('st.' + r.status))}</span>`}</th><td>${esc(COUNTRIES[r.country]?.[lang] || '')}</td><td class="sp">${esc(speciesName(r))} ${esc(r.morph)}</td><td>${esc(STR[lang].sexShort[r.sex] || '')}</td><td>${esc(r.spec)}</td>${r.price ? `<td class="pr">NT$ ${esc(r.price.toLocaleString('en-US'))}</td>` : `<td class="lock">${esc(t('ws.locked'))}</td>`}</tr>`).join('')
+    : `<tr><td colspan="6" style="color:#6E665F">${esc(t(dealer.rows.length ? 'ws.dl.noMatch' : 'ws.none'))}</td></tr>`;
+  $('dl-count').textContent = t('ws.dl.count').replace('{n}', list.length).replace('{total}', dealer.rows.length);
+}
+function dealerBar() {
+  const btn = (act, key, cls = 'btn btn-line') => `<button type="button" class="${cls}" data-dl="${act}">${esc(t(key))}</button>`;
+  const fill = (key, word) => { const [a, b = ''] = t(key).split(/\{\w+\}/); return `${esc(a)}<b>${esc(word)}</b>${esc(b)}`; };
+  switch (dealer.state) {
+    case 'wait': return `<p role="status">${esc(t('ws.dl.wait'))}</p>`;
+    case 'in': return `<p role="status">${fill('ws.dl.hello', dealer.name)}</p>${btn('logout', 'ws.dl.logout', 'btn-text')}`;
+    case 'none': return `<p role="alert">${fill('ws.dl.none', dealer.email)}</p><div class="dlacts">${btn('switch', 'ws.dl.switch')}${btn('logout', 'ws.dl.logout', 'btn-text')}</div>`;
+    case 'error': return `<p role="alert">${esc(t('ws.dl.error'))}</p>${auth?.currentUser ? btn('logout', 'ws.dl.logout', 'btn-text') : ''}`;
+    case 'inapp': return `<p role="alert">${esc(t(INAPP === 'line' ? 'ws.dl.inLine' : 'ws.dl.inApp'))}</p>${INAPP === 'line' ? `<a class="btn btn-line" href="${esc(externalUrl())}">${esc(t('ws.dl.open'))}</a>` : ''}`;
+    default: return `<p>${esc(t('ws.dl.lead'))}</p>${btn('login', 'ws.dl.login')}${dealer.msg ? `<p class="dlmsg" role="alert">${esc(t(dealer.msg))}</p>` : ''}`;
+  }
+}
+function externalUrl() { const u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); u.hash = 'wholesale'; return u.href; }
+
+// 登入功能只在需要時才啟動（手機上一啟動就會多載入 Google 的登入檔案）：這台瀏覽器登入過就馬上啟動，
+// 其他人捲到「店家批發」附近才啟動，按「店家登入」時登入視窗才能直接打開。
+function ensureAuth() {
+  if (auth) return auth;
+  auth = getAuth(habitatApp());
+  if (IS_PREVIEW && recall('dealer') !== '1') signOut(auth).catch(() => {});   // 離線測試：沒按過「店家登入」就當作沒登入
+  onAuthStateChanged(auth, user => { onDealerUser(user); });
+  return auth;
+}
+function startDealerLogin() {
+  if (recall('dealer') === '1' || !('IntersectionObserver' in window)) return ensureAuth();
+  const io = new IntersectionObserver(entries => { if (entries.some(en => en.isIntersecting)) { io.disconnect(); ensureAuth(); } }, { rootMargin: '600px 0px' });
+  io.observe($('wholesale'));
+}
+async function onDealerUser(user) {
+  const seq = ++authSeq;
+  store('dealer', user ? '1' : '');
+  if (!user) {
+    dealer = { state: dealer.state === 'inapp' ? 'inapp' : 'out', email: '', name: '', rows: null, msg: dealer.msg };
+    return renderWholesale();
+  }
+  dealer = { state: 'wait', email: user.email || '', name: '', rows: null, msg: '' };
+  renderWholesale();
+  try {
+    const found = await loadDealer(habitatDb, user.email);   // 讀 1 筆：這個帳號有沒有開通
+    if (seq !== authSeq) return;
+    const rows = found ? await loadWholesale(habitatDb) : null;   // 開通的話再讀 1 筆：價目表
+    if (seq !== authSeq) return;
+    dealer = { ...dealer, state: found ? 'in' : 'none', name: found?.name || '', rows };
+  } catch (e) {
+    if (seq !== authSeq) return;
+    console.warn('[habitat] dealer prices unavailable', e);
+    dealer = { ...dealer, state: 'error' };
+  }
+  renderWholesale();
+}
+// 一定要在按鈕的點擊裡直接開登入視窗，中間不能先等別的事，不然手機瀏覽器會擋。
+function dealerLogin() {
+  if (INAPP) { dealer = { ...dealer, state: 'inapp', msg: '' }; return renderWholesale(); }
+  const a = ensureAuth();
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters?.({ prompt: 'select_account' });
+  if (IS_PREVIEW) store('dealer', '1');
+  dealer = { ...dealer, state: 'wait', msg: '' };
+  renderWholesale();
+  signInWithPopup(a, provider).catch(e => {
+    const code = e?.code || '';
+    console.warn('[habitat] dealer sign-in', code || e);
+    if (a.currentUser) return onDealerUser(a.currentUser);   // 換帳號沒換成：留在原本的帳號
+    if (IS_PREVIEW) store('dealer', '');
+    dealer = { ...dealer, state: 'out', msg: code === 'auth/popup-blocked' ? 'ws.dl.blocked' : /popup-closed|cancelled-popup|user-cancelled/.test(code) ? '' : 'ws.dl.fail' };
+    renderWholesale();
+  });
+}
+function dealerLogout() { dlQ = ''; dlGroup = 'all'; if (auth) signOut(auth).catch(e => console.warn('[habitat] sign-out', e)); }
 
 // ---------- 飼育用品（T-0068）：後台「用品管理」打開「在前台顯示」的用品 ----------
 // 一件都沒有、或讀不到（例如規則還沒發布）時，整個區塊和選單連結都藏起來。
@@ -867,6 +1019,10 @@ document.addEventListener('click', e => {
   if (lb) { lang = lb.dataset.lang; store('lang', lang); $('lang-menu').hidden = true; $('lang-btn').setAttribute('aria-expanded', 'false'); applyText(); }
   const open = e.target.closest('[data-open]');
   if (open) openDetail(open.dataset.open);
+  const dl = e.target.closest('[data-dl]');
+  if (dl) { if (dl.dataset.dl === 'logout') dealerLogout(); else dealerLogin(); }
+  const dg = e.target.closest('[data-dlg]');
+  if (dg) { dlGroup = dg.dataset.dlg; renderWsRows(); }
   // 飼養知識：從頁面點開時加一筆瀏覽紀錄，手機按返回鍵就是關文章；在視窗裡換篇不加紀錄。
   const gl = e.target.closest('a[href^="#guide/"]');
   if (gl && !(e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) {
@@ -879,6 +1035,7 @@ document.addEventListener('click', e => {
 });
 $('lang-btn').addEventListener('click', () => { const m = $('lang-menu'); m.hidden = !m.hidden; $('lang-btn').setAttribute('aria-expanded', String(!m.hidden)); });
 $('show-all').addEventListener('click', () => { showAll = true; renderGrid(); });
+$('dl-q').addEventListener('input', e => { dlQ = e.target.value; renderWsRows(); });
 // ---------- 申請店家帳號: one pending application into habitat_shops (admin › 店家帳號 › 待審核) ----------
 const AP_FIELDS = ['name', 'person', 'phone', 'line', 'email', 'taxId', 'license', 'city', 'address', 'need'];
 const AP_ORDER = [...AP_FIELDS, 'consent'];
@@ -974,8 +1131,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('lang-m
 applyText();
 
 (async () => {
-  const database = db(habitatApp());
+  const database = habitatDb;
   try { await seedPreview(database); } catch (e) { console.warn('[habitat] preview seed failed', e); }
+  startDealerLogin();
   try { settings = await loadSettings(database); } catch (e) { console.warn('[habitat] settings unavailable, using defaults', e); }
   if (settings.coverUrl) $('hero-img').src = sized(settings.coverUrl, 1800);
   if (!enabledLangs().some(l => l.key === lang)) lang = 'zh';

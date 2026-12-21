@@ -13,8 +13,23 @@
     // 飼育用品 section, T-0068) and the settings document "site". The dealer application form
     // (T-0066) may create one pending shop application, which nobody but the admin can read.
     // Nothing else is public. Supply documents hold only public fields: no cost or dealer price.
+    // Dealer login (T-0070): a shop the admin approved signs in with Google on the public site and
+    // may then read the dealer price list. Signed-in users may read only their own login document.
     function isHabitatAdmin() {
       return isHmWholesaleAdmin();
+    }
+
+    // A signed-in Google user reading the login document named after their own email (lower case).
+    function isHabitatSelf(email) {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email is string && email == request.auth.token.email.lower();
+    }
+
+    // An open dealer: habitat_dealers has a document for this verified Google email (T-0070).
+    function isHabitatDealer() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/habitat_dealers/$(request.auth.token.email.lower()));
     }
 
     function habitatText(value, min, max) {
@@ -97,17 +112,18 @@
     }
 
     // Shop accounts (applications and manual entries). Admin reads and changes everything;
-    // the public form may only create a new pending application (isShopApplication above).
+    // the public form may only create a new pending application (isShopApplication above), and it
+    // cannot set login: only the admin decides which Google email may sign in (T-0070).
     match /habitat_shops/{shopId} {
       allow read, delete: if isHabitatAdmin();
       allow create, update: if isHabitatAdmin()
         && request.resource.data.keys().hasOnly([
-          'name', 'person', 'phone', 'line', 'email', 'taxId', 'license', 'city', 'address', 'kinds', 'need',
+          'name', 'person', 'phone', 'line', 'email', 'login', 'taxId', 'license', 'city', 'address', 'kinds', 'need',
           'status', 'reason', 'appliedAt', 'reviewedAt', 'source', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
-        && request.resource.data.status in ['pending', 'approved', 'rejected'];
+        && request.resource.data.status in ['pending', 'approved', 'rejected', 'stopped'];
       allow create: if isShopApplication(shopId, request.resource.data);   // public application form
     }
 
@@ -133,5 +149,28 @@
         && docId == 'orders'
         && request.resource.data.keys().hasOnly(['seqs', 'updatedAt'])
         && request.resource.data.seqs is map;
+    }
+    // Dealer logins (T-0070). Document id = the dealer's Google email in lower case. The admin keeps
+    // these in step with approved shops automatically. Nobody but the admin can list or write them.
+    match /habitat_dealers/{email} {
+      allow read, delete: if isHabitatAdmin();
+      allow create, update: if isHabitatAdmin()
+        && email.matches('^[^@A-Z ]+@[^@A-Z ]+[.][^@A-Z ]+$')
+        && request.resource.data.keys().hasOnly(['shopId', 'name', 'updatedAt'])
+        && request.resource.data.shopId is string
+        && request.resource.data.name is string && request.resource.data.name.size() <= 120;
+      allow get: if isHabitatSelf(email);   // "is my account open?" on the public site
+    }
+
+    // Dealer price list (T-0070): one document, "list". rows = animals with 開放批發 on that are not
+    // sold, with public fields and the dealer price only: never cost, supplier, quote or memo.
+    match /habitat_wholesale/{docId} {
+      allow read, delete: if isHabitatAdmin();
+      allow create, update: if isHabitatAdmin()
+        && docId == 'list'
+        && request.resource.data.keys().hasOnly(['rows', 'updatedAt'])
+        && request.resource.data.rows is list
+        && request.resource.data.rows.size() <= 2000;
+      allow get: if docId == 'list' && isHabitatDealer();   // open dealers on the public site
     }
     // ===== 棲所 HABITAT 後台 end =====

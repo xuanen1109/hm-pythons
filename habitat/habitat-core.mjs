@@ -10,10 +10,11 @@ import {
   setDoc, deleteDoc, serverTimestamp
 } from '../admin-modules/firebase-bridge.mjs';
 import { IS_PREVIEW } from '../admin-modules/environment.mjs';
-import { COL, mergeSettings, publicSupplies } from './habitat-data.mjs';
+import { COL, mergeSettings, publicSupplies, normEmail, wholesaleRow, sortWholesale } from './habitat-data.mjs';
 
 export * from './habitat-data.mjs';
 export { IS_PREVIEW };
+export { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from '../admin-modules/firebase-bridge.mjs';
 
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyAnH6a_WrFdVlSEWvW-jLq2cTQElrQ4po0',
@@ -49,6 +50,22 @@ export async function loadPublicAnimals(database) {
 export async function loadPublicSupplies(database) {
   const snap = await getDocs(query(collection(database, COL.supplies), where('web', '==', true)));
   return publicSupplies(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+}
+
+// ---------- 店家登入（T-0070） ----------
+// 登入的 Google 帳號有開通（habitat_dealers 有這個信箱）才回傳 { name }，沒開通回傳 null。
+// 規則還沒發布或網路有問題時會丟出錯誤，前台就顯示「暫時不能用」。
+export async function loadDealer(database, email) {
+  const id = normEmail(email);
+  if (!id) return null;
+  const snap = await getDoc(doc(database, COL.dealers, id));
+  return snap.exists() ? { name: String(snap.data().name || '') } : null;
+}
+// 店家價目表：只有開通的店家讀得到。每一列都重新整理欄位，不直接相信存進來的格式。
+export async function loadWholesale(database) {
+  const snap = await getDoc(doc(database, COL.wholesale, 'list'));
+  const rows = snap.exists() && Array.isArray(snap.data().rows) ? snap.data().rows : [];
+  return sortWholesale(rows.filter(r => r && typeof r === 'object' && r.code).map(r => wholesaleRow(r, r.price)));
 }
 
 // ---------- public form: dealer application ----------

@@ -14,7 +14,8 @@ const rules = raw.split('\n').map(line => line.replace(/\/\/.*$/, '')).join('\n'
 
 const COLLECTIONS = {
   animals: 'habitat_animals', animalsPrivate: 'habitat_animals_private', supplies: 'habitat_supplies',
-  settings: 'habitat_settings', shops: 'habitat_shops', orders: 'habitat_orders', counters: 'habitat_counters'
+  settings: 'habitat_settings', shops: 'habitat_shops', orders: 'habitat_orders', counters: 'habitat_counters',
+  dealers: 'habitat_dealers', wholesale: 'habitat_wholesale'
 };
 function block(collection) {
   const start = rules.indexOf(`match /${collection}/{`);
@@ -51,18 +52,22 @@ test('照片、紀錄、訂單品項的上限，和後台一樣', () => {
   assert.match(animals, new RegExp(`photos\\.size\\(\\) <= ${LIMITS.photos}\\b`));
   assert.match(animals, new RegExp(`records\\.size\\(\\) <= ${LIMITS.records}\\b`));
   assert.match(orders, new RegExp(`items\\.size\\(\\) <= ${LIMITS.orderItems}\\b`));
+  assert.match(block(COLLECTIONS.wholesale), new RegExp(`rows\\.size\\(\\) <= ${LIMITS.wholesaleRows}\\b`));
 });
 
 // The public site /habitat/ may read exactly three things: animals and supplies shown on the site (T-0068),
 // and the settings document. It may also create one pending shop application (T-0066), which it cannot read back.
-// Private costs, shops, orders and counters stay admin-only.
+// Dealer login (T-0070): a signed-in user may get only their own login document, and an open dealer may get
+// the price list. Private costs, shops, orders and counters stay admin-only.
 const PUBLIC = [
   ['habitat_animals', 'read', 'resource.data.web == true'],
   ['habitat_supplies', 'read', 'resource.data.web == true'],
   ['habitat_settings', 'get', "docId == 'site'"],
   ['habitat_shops', 'create', 'isShopApplication(shopId, request.resource.data)'],
+  ['habitat_dealers', 'get', 'isHabitatSelf(email)'],
+  ['habitat_wholesale', 'get', "docId == 'list' && isHabitatDealer()"],
 ];
-test('前台只開放三種公開讀取（前台顯示的個體和用品、網站設定）和店家申請表的新增，其他每一條都要先是管理員', () => {
+test('前台只開放三種公開讀取、店家申請表的新增、店家登入的兩種讀取，其他每一條都要先是管理員', () => {
   const allows = Object.values(COLLECTIONS).flatMap(collection =>
     [...block(collection).matchAll(/allow\s+([a-z, ]+):\s*if\s+([^;]+);/g)]
       .map(([, ops, condition]) => [collection, ops.trim(), condition.trim()]));
@@ -76,8 +81,9 @@ test('店家申請表：規則要的欄位、長度和狀態，和前台送出�
   const at = rules.indexOf('function isShopApplication(');
   assert.ok(at >= 0, '規則裡找不到 isShopApplication');
   const fn = rules.slice(at, rules.indexOf('\n    }', at));
-  assert.deepEqual(sorted(listAfter(fn, 'hasOnly(')), sorted(DOC_KEYS.shops));
-  assert.deepEqual(sorted(listAfter(fn, 'hasAll(')), sorted(DOC_KEYS.shops));
+  const applicant = DOC_KEYS.shops.filter(k => k !== 'login');   // login 只有後台能填（T-0070）
+  assert.deepEqual(sorted(listAfter(fn, 'hasOnly(')), sorted(applicant));
+  assert.deepEqual(sorted(listAfter(fn, 'hasAll(')), sorted(applicant));
   const max = Object.fromEntries([...fn.matchAll(/habitatText\(d\.(\w+), \d+, (\d+)\)/g)].map(([, key, n]) => [key, Number(n)]));
   assert.deepEqual(max, SHOP_MAX, '規則裡的長度上限和 SHOP_MAX 不一樣');
   for (const must of ["d.status == 'pending'", "d.source == 'form'", "d.reason == ''", "d.reviewedAt == ''",

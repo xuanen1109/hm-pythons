@@ -1,5 +1,5 @@
 // 棲所 HABITAT admin — writes that need a transaction or a batch.
-import { doc, serverTimestamp, runTransaction, writeBatch } from '../../admin-modules/firebase-bridge.mjs';
+import { doc, setDoc, serverTimestamp, runTransaction, writeBatch } from '../../admin-modules/firebase-bridge.mjs';
 import { COL } from '../habitat-data.mjs';
 import { orderNumber, nextOrderSeq, LIMITS } from './model.mjs';
 
@@ -43,4 +43,23 @@ export async function writeImport(database, writes) {
     }
     await batch.commit();
   }
+}
+
+// 店家登入（T-0070）：照 planDealers 的結果新增、更新、刪除 habitat_dealers（doc id = 店家的 Google 信箱）。
+export async function writeDealers(database, plan) {
+  const ops = [...plan.set.map(([email, v]) => ['set', email, v]), ...plan.del.map(email => ['del', email])];
+  for (let i = 0; i < ops.length; i += LIMITS.batch) {
+    const batch = writeBatch(database);
+    for (const [kind, email, v] of ops.slice(i, i + LIMITS.batch)) {
+      const ref = doc(database, COL.dealers, email);
+      if (kind === 'set') batch.set(ref, { shopId: v.shopId, name: v.name, updatedAt: serverTimestamp() });
+      else batch.delete(ref);
+    }
+    await batch.commit();
+  }
+}
+
+// 店家價目表（T-0070）：一整份覆寫，不合併舊的列。
+export function saveWholesale(database, rows) {
+  return setDoc(doc(database, COL.wholesale, 'list'), { rows, updatedAt: serverTimestamp() });
 }

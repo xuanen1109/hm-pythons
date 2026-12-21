@@ -19,8 +19,10 @@ test('填好必填就能送出，存成待審核、來源是官網申請表', ()
   assert.equal(r.value.appliedAt, DAY);
   assert.equal(r.value.kinds, '球蟒、守宮'); // fixed order; unknown choices dropped
   assert.equal(r.value.need, '想找 Pied\n公母各一');
-  // what the page sends, plus the two server stamps, is exactly the field list the rules allow
-  assert.deepEqual([...Object.keys(r.value), 'createdAt', 'updatedAt'].sort(), [...DOC_KEYS.shops].sort());
+  // what the page sends, plus the two server stamps, is exactly the field list the rules allow,
+  // except login: only the admin decides which Google email may sign in (T-0070)
+  assert.deepEqual([...Object.keys(r.value), 'createdAt', 'updatedAt'].sort(), DOC_KEYS.shops.filter(k => k !== 'login').sort());
+  assert.ok(!('login' in r.value), '申請表不能自己填登入信箱');
 });
 
 test('沒填必填、沒勾同意，就擋下並指出是哪一格', () => {
