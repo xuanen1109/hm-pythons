@@ -42,15 +42,18 @@ export function previewData() {
   [
     ['SP-001', '軟木樹皮躲避屋', '天然軟木，表面粗糙好蛻皮', 'hide', 'S／M／L', 450, 'ok'],
     ['SP-002', '岩石造型躲避屋', '樹脂仿岩石，可以直接水洗', 'hide', 'M', '', 'ok'],
-    ['SP-003', '保濕躲避屋', '上蓋放濕水苔，蛻皮前用', 'hide', 'M／L', '', 'low'],
+    ['SP-003', '保濕躲避屋', '上蓋放濕水苔，蛻皮前用', 'hide', 'M／L', 380, 'low'],
     ['SP-004', 'PP 飼養盒', '透氣孔加工，可疊放', 'enclosure', '', '', 'ok'],
     ['SP-005', '前開式玻璃爬蟲箱', '前開門、上方網蓋', 'enclosure', '45×45×60 cm', '', 'out'],
-    ['SP-006', '加熱墊', '貼在飼養盒底部', 'heat', '', '', 'ok'],
+    ['SP-006', '加熱墊', '貼在飼養盒底部', 'heat', '', 290, 'ok'],
     ['SP-007', '溫控器', '搭配加熱墊使用', 'heat', '', '', 'low'],
     ['SP-008', '防翻水盆', '底部加重，不容易打翻', 'tool', 'S／M', '', 'ok']
   ].forEach(([code, name, d, cat, spec, price, stock]) => {
-    supplies[code] = { code, name, d, cat, spec, price, stock, web: true, photo: '' };
+    // 兩件放測試照片，前台和後台才看得到「有照片」和「照片準備中」兩種樣子。
+    supplies[code] = { code, name, d, cat, spec, price, stock, web: true, photo: code === 'SP-001' || code === 'SP-002' ? pic(name, 30) : '' };
   });
+  // 前台顯示關掉的用品：前台的「飼育用品」不會列出來。
+  supplies['SP-009'] = { code: 'SP-009', name: '（測試）不顯示的用品', d: '後台關掉「在前台顯示」', cat: 'tool', spec: '', price: '', stock: 'ok', web: false, photo: '' };
 
   const shops = {};
   [

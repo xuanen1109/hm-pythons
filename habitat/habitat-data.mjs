@@ -177,3 +177,17 @@ export function buyGuide(input, lang = 'zh') {
     store: pickup          // 沒開門市自取，問答就不提「到門市看」
   };
 }
+
+// ---------------------------------------------------------------- 飼育用品（T-0068）
+// 前台只列後台打開「在前台顯示」的用品（規則也只讓外人讀這些），照後台分類的順序排，同一類照貨號。
+export function publicSupplies(list) {
+  const order = Object.keys(SUPPLY_CATS);
+  const rank = s => { const i = order.indexOf(s.cat); return i < 0 ? order.length : i; };
+  return (list || []).filter(s => s && s.web === true)
+    .sort((a, b) => rank(a) - rank(b) || String(a.code || '').localeCompare(String(b.code || '')));
+}
+
+// 分類按鈕：只列有用品的分類，順序同後台。
+export function supplyTabs(list) {
+  return Object.keys(SUPPLY_CATS).map(key => ({ key, n: (list || []).filter(s => s.cat === key).length })).filter(tab => tab.n > 0);
+}

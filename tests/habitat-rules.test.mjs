@@ -53,15 +53,16 @@ test('照片、紀錄、訂單品項的上限，和後台一樣', () => {
   assert.match(orders, new RegExp(`items\\.size\\(\\) <= ${LIMITS.orderItems}\\b`));
 });
 
-// The public site /habitat/ may read exactly two things: animals shown on the site, and the settings document.
-// It may also create one pending shop application (T-0066), which it cannot read back.
-// Private costs, shops, orders, counters and supplies stay admin-only.
+// The public site /habitat/ may read exactly three things: animals and supplies shown on the site (T-0068),
+// and the settings document. It may also create one pending shop application (T-0066), which it cannot read back.
+// Private costs, shops, orders and counters stay admin-only.
 const PUBLIC = [
   ['habitat_animals', 'read', 'resource.data.web == true'],
+  ['habitat_supplies', 'read', 'resource.data.web == true'],
   ['habitat_settings', 'get', "docId == 'site'"],
   ['habitat_shops', 'create', 'isShopApplication(shopId, request.resource.data)'],
 ];
-test('前台只開放兩種公開讀取（前台顯示的個體、網站設定）和店家申請表的新增，其他每一條都要先是管理員', () => {
+test('前台只開放三種公開讀取（前台顯示的個體和用品、網站設定）和店家申請表的新增，其他每一條都要先是管理員', () => {
   const allows = Object.values(COLLECTIONS).flatMap(collection =>
     [...block(collection).matchAll(/allow\s+([a-z, ]+):\s*if\s+([^;]+);/g)]
       .map(([, ops, condition]) => [collection, ops.trim(), condition.trim()]));

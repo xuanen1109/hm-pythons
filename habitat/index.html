@@ -160,9 +160,16 @@ textarea.inp{min-height:120px;resize:vertical}
 .faq summary svg{flex:0 0 auto;transition:transform .2s}
 .faq details[open] summary svg{transform:rotate(180deg)}
 .faq .ans{margin:0;padding:0 40px 20px 0;font-size:15px;line-height:1.8;color:#3E3632;text-wrap:pretty}
+.ph.sup{cursor:default;background:#F2EEE9}
+.ph .nop{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;color:#6E665F;font-size:13px;line-height:1.4;text-align:center}
+.chip .n{margin-left:8px;font-size:13px;font-weight:500;color:#6E665F}
+.chip[aria-pressed="true"] .n{color:#D9D2C9}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;padding-bottom:12px;margin:20px 0 28px;border-bottom:1px solid #E6E0D8}
+.steps.steps3{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:640px){.form{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:960px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.steps{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:860px){.steps.steps3{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1240px){.hn{order:4;flex-basis:100%}}
 @media (max-width:760px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}.dgrid{grid-template-columns:1fr}.dbody{padding:20px}}
 @media (max-width:760px){.hero{display:block;min-height:0}.hero-img{position:relative;inset:auto;height:auto;aspect-ratio:4 / 3;object-position:100% 50%}.hero-scrim{display:none}.hero-body{padding-top:28px;padding-bottom:44px}}
@@ -186,6 +193,7 @@ textarea.inp{min-height:120px;resize:vertical}
 <a href="#arrivals" data-filter="bp" data-t="nav.bp">球蟒</a>
 <a href="#arrivals" data-filter="gk" data-t="nav.gecko">守宮・蜥蜴</a>
 <a href="#arrivals" data-filter="other" data-t="nav.other">其他爬蟲</a>
+<a href="#supplies" class="sup-link" data-t="nav.supplies">飼育用品</a>
 <a href="#buy" data-t="nav.buy">購買須知</a>
 <a href="#wholesale" data-t="nav.wholesale">店家批發</a>
 <a href="#about" data-t="nav.about">關於我們</a>
@@ -231,6 +239,32 @@ textarea.inp{min-height:120px;resize:vertical}
 <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
 </div>
 <p id="empty" hidden style="margin:0; padding:28px 0; font-size:15px; line-height:1.6; color:#5C544E; border-top:1px solid #E6E0D8"></p>
+</div>
+</section>
+
+<!-- 飼育用品（T-0068）：列出後台「用品管理」打開「在前台顯示」的用品，由 renderSupplies() 填。一件都沒有或讀不到時，整區和選單連結都藏起來。 -->
+<section id="supplies" style="padding:0 0 clamp(56px, 6vw, 88px); scroll-margin-top:80px">
+<div class="wrap">
+<div style="padding-top:clamp(48px, 5vw, 72px); border-top:1px solid #E6E0D8; display:flex; flex-direction:column; gap:12px">
+<h2 class="sec" data-t="sup.title">飼育用品</h2>
+<p class="buy-lead" data-t="sup.lead"></p>
+</div>
+<div role="group" id="sup-tabs" data-t-aria="sup.filterLabel" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:20px"></div>
+<div class="bar">
+<p id="sup-count" style="margin:0; font-size:15px; line-height:1.5; font-weight:700" aria-live="polite"></p>
+<a href="#buy" class="sub-link" style="display:inline-flex; align-items:center; min-height:44px; font-size:14px" data-t="sup.howLink"></a>
+</div>
+<div class="pgrid" id="sup-grid">
+<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
+</div>
+<div style="margin-top:clamp(40px, 5vw, 64px)">
+<h3 class="h3b" data-t="sup.tipsTitle">怎麼挑躲避屋</h3>
+<ul class="steps steps3">
+<li><h4 class="steph" data-t="sup.tips.0.t"></h4><p class="stepp" data-t="sup.tips.0.p"></p></li>
+<li><h4 class="steph" data-t="sup.tips.1.t"></h4><p class="stepp" data-t="sup.tips.1.p"></p></li>
+<li><h4 class="steph" data-t="sup.tips.2.t"></h4><p class="stepp" data-t="sup.tips.2.p"></p></li>
+</ul>
+</div>
 </div>
 </section>
 
@@ -399,6 +433,7 @@ textarea.inp{min-height:120px;resize:vertical}
 <a href="#arrivals" data-filter="all" data-t="nav.available"></a>
 <a href="#arrivals" data-filter="bp" data-t="nav.bp"></a>
 <a href="#arrivals" data-filter="gk" data-t="nav.gecko"></a>
+<a href="#supplies" class="sup-link" data-t="nav.supplies"></a>
 </div>
 <div class="fcol"><h3 data-t="foot.c2">店家</h3>
 <a href="#wholesale" data-t="nav.wholesale"></a>
@@ -440,12 +475,12 @@ textarea.inp{min-height:120px;resize:vertical}
 
 <script type="module">
 import { habitatApp, db, loadSettings, loadPublicAnimals, seedPreview, mergeSettings, SPECIES, COUNTRIES, SEX, lineAddUrl, esc, sized, mainPhoto, IS_PREVIEW,
-  TW_CITIES, SHOP_KINDS, checkApplication, sendApplication, buyGuide } from './habitat-core.mjs';
+  TW_CITIES, SHOP_KINDS, checkApplication, sendApplication, buyGuide, loadPublicSupplies, supplyTabs } from './habitat-core.mjs';
 
 const STR = {
   zh: {
     code: "zh-Hant", short: "繁中", brand: "棲所", home: "棲所首頁", navLabel: "主選單", langLabel: "切換語言", lineAria: "LINE 聯絡", close: "關閉",
-    nav: { available: "現貨個體", bp: "球蟒", gecko: "守宮・蜥蜴", other: "其他爬蟲", buy: "購買須知", wholesale: "店家批發", about: "關於我們" },
+    nav: { available: "現貨個體", bp: "球蟒", gecko: "守宮・蜥蜴", other: "其他爬蟲", supplies: "飼育用品", buy: "購買須知", wholesale: "店家批發", about: "關於我們" },
     hero: { title: "球蟒與爬蟲進口經銷", text: "零售、店家批發、海外代購都可以。到貨個體會先檢疫，再建立編號、體重和進食紀錄。", cta1: "查看現貨", cta2: "店家批發" },
     arr: { title: "最新到貨", all: "查看全部", filterLabel: "依種類篩選", empty: "這個種類目前沒有現貨。", emptyAll: "目前沒有現貨。", loadErr: "現貨資料暫時讀不到，請稍後再試，或直接用 LINE 詢問。" },
     f: { all: "全部", bp: "球蟒", gk: "守宮", other: "其他" },
@@ -464,6 +499,12 @@ const STR = {
       consent: "我同意棲所用以上資料審核申請、和我聯絡。", privacy: "資料只有棲所看得到，不會公開。", send: "送出申請", sending: "送出中…",
       sentTitle: "已收到你的申請", sentText: "我們確認後會用 LINE 或電話聯絡你。想更快聯絡，也可以先加 LINE 好友。", sentLine: "加入 LINE 好友",
       e: { required: "請填{x}。", long: "{x}太長了。", city: "請選縣市。", phone: "電話號碼看起來不完整，請再確認。", email: "Email 格式不對。", taxId: "統一編號是 8 位數字。", consent: "請勾選同意，我們才能用這些資料聯絡你。", fail: "送出失敗，請稍後再試，或直接用 LINE 把資料傳給我們。" } },
+    sup: { title: "飼育用品", lead: "躲避屋、飼養箱、加熱和溫控用品。不確定尺寸，可以先用 LINE 問我們。", filterLabel: "用品分類", all: "全部",
+      cat: { enclosure: "飼養箱", heat: "加熱・控溫", hide: "躲避屋・造景", substrate: "底材", food: "食物・營養", tool: "工具・其他" },
+      count: "共 {n} 件", count1: "共 1 件", howLink: "購買方式和寄送", spec: "規格", code: "貨號", ask: "LINE 詢問", noPhoto: "照片準備中",
+      stock: { low: "少量", out: "缺貨" },
+      tipsTitle: "怎麼挑躲避屋",
+      tips: [{ t: "大小剛好就好", p: "蛇盤起來時身體能碰到四周，會比較有安全感；太大的躲避屋反而讓牠緊張。" }, { t: "冷熱兩邊各放一個", p: "讓牠自己選溫度，不必為了躲起來，待在太熱或太冷的地方。" }, { t: "蛻皮前加保濕躲避屋", p: "裡面放濕水苔，幫助牠一次完整蛻皮。" }] },
     buy: { title: "購買須知", lead: "從詢問到收到個體的流程、寄送方式和到貨保證。", stepsTitle: "購買流程",
       steps: [{ t: "LINE 詢問", p: "傳個體編號給我們，或告訴我們想找的品種。" }, { t: "確認個體", p: "我們會傳最新的照片、影片和體重。" }, { t: "付款", p: "確認後付款，個體就會為你保留。" }],
       step4: { both: { t: "寄送或自取", p: "依天氣安排寄送日期，也可以預約到門市自取。" }, send: { t: "寄送", p: "依天氣安排寄送日期。" }, pick: { t: "門市自取", p: "預約時間，到門市取貨。" } },
@@ -490,7 +531,7 @@ const STR = {
   },
   en: {
     code: "en", short: "EN", brand: "HABITAT", home: "Habitat home", navLabel: "Main menu", langLabel: "Language", lineAria: "Contact on LINE", close: "Close",
-    nav: { available: "Available", bp: "Ball Pythons", gecko: "Geckos & Lizards", other: "Other Reptiles", buy: "How to buy", wholesale: "Wholesale", about: "About" },
+    nav: { available: "Available", bp: "Ball Pythons", gecko: "Geckos & Lizards", other: "Other Reptiles", supplies: "Supplies", buy: "How to buy", wholesale: "Wholesale", about: "About" },
     hero: { title: "Ball python and reptile distributor in Taiwan", text: "Retail, dealer wholesale and import orders. Every animal is quarantined on arrival, then given an ID with weight and feeding records.", cta1: "Shop available animals", cta2: "Wholesale" },
     arr: { title: "New arrivals", all: "View all", filterLabel: "Filter by type", empty: "Nothing in this category right now.", emptyAll: "Nothing available right now.", loadErr: "We couldn't load the animals right now. Please try again later or ask us on LINE." },
     f: { all: "All", bp: "Ball pythons", gk: "Geckos", other: "Other" },
@@ -509,6 +550,12 @@ const STR = {
       consent: "I agree that HABITAT may use these details to review my application and contact me.", privacy: "Only HABITAT can see these details. They are never made public.", send: "Send application", sending: "Sending…",
       sentTitle: "Application received", sentText: "We will contact you by LINE or phone after we review it. For a faster reply, add us on LINE.", sentLine: "Add us on LINE",
       e: { required: "{x} is required.", long: "{x} is too long.", city: "Please choose your city or county.", phone: "Please check the phone number.", email: "Please check the email address.", taxId: "The tax ID (統一編號) is 8 digits.", consent: "Please tick the box so we can contact you.", fail: "We couldn't send the form. Please try again later, or send the same details on LINE." } },
+    sup: { title: "Supplies", lead: "Hides, enclosures, heating and temperature control. Not sure which size you need? Ask us on LINE.", filterLabel: "Supply categories", all: "All",
+      cat: { enclosure: "Enclosures", heat: "Heating", hide: "Hides & decor", substrate: "Substrate", food: "Food & supplements", tool: "Tools & other" },
+      count: "{n} items", count1: "1 item", howLink: "Ordering and shipping", spec: "Size", code: "Item no.", ask: "Ask on LINE", noPhoto: "Photo coming soon",
+      stock: { low: "Low stock", out: "Out of stock" },
+      tipsTitle: "Choosing a hide",
+      tips: [{ t: "Snug is better", p: "A snake feels safest when its body touches the sides as it coils up. A hide that is too big can make it nervous." }, { t: "One on each side", p: "Put a hide at the warm end and one at the cool end, so it never has to choose between hiding and the right temperature." }, { t: "Add a humid hide before a shed", p: "Fill it with damp moss to help the snake shed in one piece." }] },
     buy: { title: "How to buy", lead: "How ordering works, how we ship, and what to do when your animal arrives.", stepsTitle: "Ordering, step by step",
       steps: [{ t: "Ask on LINE", p: "Send us the animal’s ID, or tell us what you are looking for." }, { t: "Check the animal", p: "We send recent photos, video and its current weight." }, { t: "Pay", p: "Once you confirm and pay, we hold the animal for you." }],
       step4: { both: { t: "Shipping or pickup", p: "We choose a shipping day based on the weather, or you can book a time to pick it up at our store." }, send: { t: "Shipping", p: "We choose a shipping day based on the weather." }, pick: { t: "Store pickup", p: "Book a time and pick up your animal at our store." } },
@@ -535,7 +582,7 @@ const STR = {
   },
   ja: {
     code: "ja", short: "日本語", brand: "HABITAT", home: "HABITAT ホーム", navLabel: "メインメニュー", langLabel: "言語", lineAria: "LINEでお問い合わせ", close: "閉じる",
-    nav: { available: "在庫個体", bp: "ボールパイソン", gecko: "ヤモリ・トカゲ", other: "その他の爬虫類", buy: "ご購入ガイド", wholesale: "卸売", about: "会社案内" },
+    nav: { available: "在庫個体", bp: "ボールパイソン", gecko: "ヤモリ・トカゲ", other: "その他の爬虫類", supplies: "飼育用品", buy: "ご購入ガイド", wholesale: "卸売", about: "会社案内" },
     hero: { title: "ボールパイソンと爬虫類の輸入・販売", text: "台湾から、小売・業者様向け卸売・海外からの取り寄せに対応しています。入荷した個体は検疫後、個体番号・体重・給餌記録を管理しています。", cta1: "在庫個体を見る", cta2: "卸売のご案内" },
     arr: { title: "新着個体", all: "すべて見る", filterLabel: "種類で絞り込む", empty: "現在この種類の在庫はありません。", emptyAll: "現在、在庫はありません。", loadErr: "在庫情報を読み込めませんでした。時間をおいて再度お試しいただくか、LINEでお問い合わせください。" },
     f: { all: "すべて", bp: "ボールパイソン", gk: "ヤモリ", other: "その他" },
@@ -554,6 +601,12 @@ const STR = {
       consent: "申し込みの審査とご連絡のために、上記の情報をHABITATが利用することに同意します。", privacy: "ご記入の情報はHABITATのみが確認し、公開されることはありません。", send: "申し込む", sending: "送信中…",
       sentTitle: "お申し込みを受け付けました", sentText: "確認後、LINEまたはお電話でご連絡します。お急ぎの場合は、LINEで友だち追加してください。", sentLine: "LINEで友だち追加",
       e: { required: "{x}を入力してください。", long: "{x}が長すぎます。", city: "所在地を選択してください。", phone: "電話番号をご確認ください。", email: "メールアドレスの形式をご確認ください。", taxId: "統一番号は8桁の数字です。", consent: "ご連絡のため、同意にチェックを入れてください。", fail: "送信できませんでした。時間をおいて再度お試しいただくか、LINEで同じ内容をお送りください。" } },
+    sup: { title: "飼育用品", lead: "シェルター、飼育ケース、保温・温度管理用品を取り扱っています。サイズに迷ったら、LINEでお気軽にご相談ください。", filterLabel: "用品のカテゴリー", all: "すべて",
+      cat: { enclosure: "飼育ケース", heat: "保温・温度管理", hide: "シェルター・レイアウト", substrate: "床材", food: "フード・サプリメント", tool: "道具・その他" },
+      count: "{n}点", count1: "1点", howLink: "ご購入と配送について", spec: "サイズ", code: "品番", ask: "LINEで問い合わせ", noPhoto: "写真準備中",
+      stock: { low: "残りわずか", out: "在庫切れ" },
+      tipsTitle: "シェルターの選び方",
+      tips: [{ t: "ぴったりサイズを選ぶ", p: "とぐろを巻いたときに体が壁に触れるくらいが、ヘビにとって一番落ち着きます。大きすぎるとかえって不安になります。" }, { t: "温かい側と涼しい側に1つずつ", p: "隠れるために、暑すぎる場所や寒すぎる場所にいる必要がなくなります。" }, { t: "脱皮前はウェットシェルターを", p: "湿らせた水苔を入れると、きれいに一度で脱皮しやすくなります。" }] },
     buy: { title: "ご購入ガイド", lead: "お問い合わせからお届けまでの流れ、配送方法、到着時の保証についてご案内します。", stepsTitle: "ご購入の流れ",
       steps: [{ t: "LINEでお問い合わせ", p: "個体番号、またはお探しの種類をお知らせください。" }, { t: "個体の確認", p: "最新の写真・動画・体重をお送りします。" }, { t: "お支払い", p: "ご確認・お支払いのあと、個体をお取り置きします。" }],
       step4: { both: { t: "発送または店頭受け取り", p: "天候を見て発送日を決めます。ご予約のうえ、店頭で受け取ることもできます。" }, send: { t: "発送", p: "天候を見て発送日を決めます。" }, pick: { t: "店頭受け取り", p: "ご予約のうえ、店頭でお受け取りください。" } },
@@ -590,6 +643,8 @@ let showAll = false;
 let settings = mergeSettings();
 let animals = null;
 let loadFailed = false;
+let supplies = null;     // 飼育用品：null = 讀取中，[] = 沒有或讀不到
+let supTab = 'all';
 const $ = id => document.getElementById(id);
 
 function t(path) { return get(STR[lang], path) ?? get(STR.zh, path) ?? ''; }
@@ -614,6 +669,7 @@ function applyText() {
   renderWholesale();
   renderApply();
   renderBuy();
+  renderSupplies();
 }
 
 function speciesName(a) { return SPECIES[a.species]?.[lang] || SPECIES.other[lang]; }
@@ -651,6 +707,37 @@ function renderWholesale() {
   const rows = (animals || []).filter(a => a.wholesale).slice(0, 6);
   $('ws-rows').innerHTML = rows.length ? rows.map(a => `<tr><th scope="row">${esc(a.code)}</th><td>${esc(COUNTRIES[a.country]?.[lang] || '')}</td><td class="sp">${esc(speciesName(a))} ${esc(a.morph || '')}</td><td>${esc(STR[lang].sexShort[a.sex] || '')}</td><td>${esc(a.spec || '')}</td><td class="lock">${esc(t('ws.locked'))}</td></tr>`).join('')
     : `<tr><td colspan="6" style="color:#6E665F">${esc(animals ? t('ws.none') : '…')}</td></tr>`;
+}
+
+// ---------- 飼育用品（T-0068）：後台「用品管理」打開「在前台顯示」的用品 ----------
+// 一件都沒有、或讀不到（例如規則還沒發布）時，整個區塊和選單連結都藏起來。
+function renderSupplies() {
+  const shown = supplies === null || supplies.length > 0;
+  $('supplies').hidden = !shown;
+  document.querySelectorAll('.sup-link').forEach(a => { a.hidden = !shown; });
+  if (!supplies || !supplies.length) return;
+  const tabs = supplyTabs(supplies);
+  if (supTab !== 'all' && !tabs.some(x => x.key === supTab)) supTab = 'all';
+  const B = STR[lang].sup;
+  $('sup-tabs').innerHTML = [{ key: 'all', n: supplies.length }, ...tabs].map(x => `<button type="button" class="chip" aria-pressed="${x.key === supTab}" data-sup="${x.key}">${esc(x.key === 'all' ? B.all : B.cat[x.key])}<span class="n">${x.n}</span></button>`).join('');
+  renderSupGrid();
+}
+function renderSupGrid() {
+  const B = STR[lang].sup, dot = lang === 'en' ? ' · ' : '・';
+  const list = supplies.filter(s => supTab === 'all' || s.cat === supTab);
+  $('sup-count').textContent = list.length === 1 ? B.count1 : B.count.replace('{n}', list.length);
+  const url = lineAddUrl(settings.line);
+  const ask = url ? `href="${esc(url)}" target="_blank" rel="noopener"` : 'href="#line"';
+  $('sup-grid').innerHTML = list.map(s => {
+    const badge = s.stock === 'low' || s.stock === 'out' ? `<span class="badge${s.stock === 'out' ? ' res' : ''}">${esc(B.stock[s.stock])}</span>` : '';
+    const price = Number(s.price) > 0 ? 'NT$ ' + Number(s.price).toLocaleString('en-US') : t('price');
+    const info = [s.spec ? `${B.spec} ${s.spec}` : '', `${B.code} ${s.code}`].filter(Boolean).join(dot);
+    return `<article class="card">
+<div class="ph sup">${s.photo ? `<img src="${esc(sized(s.photo, 600))}" alt="" loading="lazy">` : `<span class="nop">${esc(B.noPhoto)}</span>`}${badge}</div>
+<div style="display:flex; flex-direction:column; gap:4px"><h3>${esc(s.name)}</h3>${s.d ? `<p class="meta">${esc(s.d)}</p>` : ''}<p class="cid">${esc(info)}</p></div>
+<div class="cfoot"><span class="price">${esc(price)}</span><a ${ask} class="sub-link">${esc(B.ask)}<span class="sr"> ${esc(s.name)}</span></a></div>
+</article>`;
+  }).join('');
 }
 
 // ---------- 購買須知（T-0067）：寄送、到貨保證、付款照後台「網站設定 › 寄送和付款」 ----------
@@ -709,6 +796,8 @@ document.addEventListener('click', e => {
   if (f) { filter = f.dataset.filter; showAll = filter !== 'all'; applyText(); }
   const chip = e.target.closest('[data-chip]');
   if (chip) { filter = chip.dataset.chip; renderGrid(); $('filters').querySelectorAll('[data-chip]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.chip === filter))); }
+  const sup = e.target.closest('[data-sup]');
+  if (sup) { supTab = sup.dataset.sup; $('sup-tabs').querySelectorAll('[data-sup]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sup === supTab))); renderSupGrid(); }
   const lb = e.target.closest('[data-lang]');
   if (lb) { lang = lb.dataset.lang; store('lang', lang); $('lang-menu').hidden = true; $('lang-btn').setAttribute('aria-expanded', 'false'); applyText(); }
   const open = e.target.closest('[data-open]');
@@ -802,7 +891,9 @@ applyText();
   try { settings = await loadSettings(database); } catch (e) { console.warn('[habitat] settings unavailable, using defaults', e); }
   if (settings.coverUrl) $('hero-img').src = sized(settings.coverUrl, 1800);
   if (!enabledLangs().some(l => l.key === lang)) lang = 'zh';
+  const supLoad = loadPublicSupplies(database).catch(e => { console.warn('[habitat] supplies unavailable', e); return []; });
   try { animals = await loadPublicAnimals(database); } catch (e) { console.error('[habitat] animals unavailable', e); animals = []; loadFailed = true; }
+  supplies = await supLoad;
   applyText();
 })();
 </script>

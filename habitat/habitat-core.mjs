@@ -10,7 +10,7 @@ import {
   setDoc, deleteDoc, serverTimestamp
 } from '../admin-modules/firebase-bridge.mjs';
 import { IS_PREVIEW } from '../admin-modules/environment.mjs';
-import { COL, mergeSettings } from './habitat-data.mjs';
+import { COL, mergeSettings, publicSupplies } from './habitat-data.mjs';
 
 export * from './habitat-data.mjs';
 export { IS_PREVIEW };
@@ -43,6 +43,12 @@ export async function loadPublicAnimals(database) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }))
     .filter(a => a.status === 'avail' || a.status === 'res')
     .sort((a, b) => String(b.arrive || '').localeCompare(String(a.arrive || '')) || String(b.code).localeCompare(String(a.code)));
+}
+
+// 飼育用品（T-0068）：只讀「在前台顯示」的用品。查詢一定要帶 web == true，規則才會放行。
+export async function loadPublicSupplies(database) {
+  const snap = await getDocs(query(collection(database, COL.supplies), where('web', '==', true)));
+  return publicSupplies(snap.docs.map(d => ({ id: d.id, ...d.data() })));
 }
 
 // ---------- public form: dealer application ----------

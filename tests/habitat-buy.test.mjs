@@ -98,8 +98,9 @@ test('頁面上用到的文字，三種語言都有', () => {
 });
 
 test('上方選單和頁尾都連到購買須知；購買須知在現貨和店家批發中間', () => {
-  assert.equal((html.match(/href="#buy"/g) || []).length, 2);
-  assert.equal((html.match(/href="#faq"/g) || []).length, 1);
+  const nav = html.slice(html.indexOf('<nav class="hn"'), html.indexOf('</nav>', html.indexOf('<nav class="hn"')));
+  const foot = html.slice(html.indexOf('<footer'), html.indexOf('</footer>'));
+  assert.ok(nav.includes('href="#buy"') && foot.includes('href="#buy"') && foot.includes('href="#faq"'));
   const at = id => html.indexOf(`<section id="${id}"`);
   assert.ok(at('arrivals') < at('buy') && at('buy') < at('wholesale'));
   for (const id of ['buy-steps', 'buy-ship', 'buy-guar', 'buy-pay', 'buy-faq', 'faq']) assert.ok(html.includes(`id="${id}"`), id);

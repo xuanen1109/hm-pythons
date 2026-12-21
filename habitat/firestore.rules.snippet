@@ -9,10 +9,10 @@
     //
     // Field lists must equal DOC_KEYS in habitat/admin/model.mjs (tests/habitat-rules.test.mjs checks).
     // Public site /habitat/ (live with the admin, boss 2026-12-20): anyone may read animals whose
-    // 前台顯示 switch is on (web == true) and the settings document "site". The dealer application
-    // form (T-0066) may create one pending shop application, which nobody but the admin can read.
-    // Nothing else is public.
-    // Supplies stay admin-only until a supplies page exists (line marked 【用品頁上線才打開】).
+    // 前台顯示 switch is on (web == true), supplies whose 在前台顯示 switch is on (web == true, the
+    // 飼育用品 section, T-0068) and the settings document "site". The dealer application form
+    // (T-0066) may create one pending shop application, which nobody but the admin can read.
+    // Nothing else is public. Supply documents hold only public fields: no cost or dealer price.
     function isHabitatAdmin() {
       return isHmWholesaleAdmin();
     }
@@ -73,7 +73,7 @@
 
     match /habitat_supplies/{supplyId} {
       allow read, delete: if isHabitatAdmin();
-      // 【用品頁上線才打開】 allow read: if resource.data.web == true;
+      allow read: if resource.data.web == true;   // public site: only supplies shown on the site (T-0068)
       allow create, update: if isHabitatAdmin()
         && request.resource.data.keys().hasOnly([
           'code', 'name', 'd', 'cat', 'spec', 'price', 'stock', 'web', 'photo', 'updatedAt'
