@@ -868,10 +868,10 @@ ${f('notice', '公告列文字', s.notice, { hint: '顯示在最上面的紅色�
 <div class="acts"><button type="button" class="btn btn-line" data-cover>換封面照片</button>${s.coverUrl ? '<button type="button" class="btn btn-quiet" data-cover-reset>改回預設封面</button>' : ''}</div><p class="hint">建議用橫的照片，寬 1800 像素以上。換完要按「儲存設定」。</p></div>
 <div class="fld"><label for="s-latest">「最新到貨」顯示幾隻</label><select id="s-latest" class="sel" data-set="latest">${[4, 8, 12].map(n => `<option value="${n}"${Number(s.latest) === n ? ' selected' : ''}>${n} 隻</option>`).join('')}</select></div>
 </div></section>
-<section class="panel" aria-labelledby="h-ship"><div class="panel-h"><h2 id="h-ship" class="h2">寄送和付款</h2><p class="pnote">會顯示在「購買須知」頁（下一階段上線）。</p></div>
+<section class="panel" aria-labelledby="h-ship"><div class="panel-h"><h2 id="h-ship" class="h2">寄送和付款</h2><p class="pnote">會顯示在前台的「購買須知」。關掉的方式不會出現。</p></div>
 <div class="pbody" style="display:flex;flex-direction:column;gap:16px">
 <div class="fld"><span class="lgd">寄送方式</span><ul class="swlist">${swi('ship', 'home', '宅配（活體專車）')}${swi('ship', 'pickup', '門市自取')}${swi('ship', 'far', '外島寄送')}</ul></div>
-<div class="form">${f('fee', '運費說明', s.fee)}${f('claim', '到貨有狀況，要在多久內聯絡', s.claim)}</div>
+<div class="form">${f('fee', '運費說明', s.fee, { ph: '例如：本島 250 元，滿 3,000 元免運', hint: '空白的話，前台寫「運費請用 LINE 詢問」。英文、日文版也顯示這段中文。' })}${f('claim', '到貨有狀況，要在多久內聯絡', s.claim, { ph: '例如：2 小時', hint: '前台會寫「請在 2 小時內用 LINE 傳影片給我們」，英文、日文版會換成當地說法。空白就寫「請馬上傳」。' })}</div>
 <div class="fld"><span class="lgd">付款方式</span><ul class="swlist">${swi('pay', 'bank', '銀行轉帳')}${swi('pay', 'cash', '門市現金')}</ul></div>
 </div></section>
 </div>

@@ -143,3 +143,37 @@ export function checkApplication(input = {}, today = '') {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) errors.appliedAt = 'date';
   return { ok: Object.keys(errors).length === 0, errors, value };
 }
+
+// ---------------------------------------------------------------- 購買須知（T-0067）
+// 把後台「網站設定 › 寄送和付款」整理成前台購買須知要顯示的內容。這裡只決定「顯示哪幾項」，
+// 文字在 index.html 的 STR.<語言>.buy。後台填的運費、地址、營業時間是中文，三種語言都照原文顯示。
+const oneLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+// 到貨聯絡時限：「2 小時」「3 天」這種寫法，英文、日文換成當地說法；其他寫法照原文。結尾的「內」會拿掉，句子裡已經有。
+export function claimText(claim, lang = 'zh') {
+  const text = oneLine(claim).replace(/\s*(以內|之內|內)$/, '');
+  const m = text.match(/^(\d{1,3})\s*個?\s*(小時|天|日)$/);
+  if (!m) return text;
+  const n = Number(m[1]), hour = m[2] === '小時';
+  if (lang === 'en') return `${n} ${hour ? 'hour' : 'day'}${n === 1 ? '' : 's'}`;
+  if (lang === 'ja') return n + (hour ? '時間' : '日');
+  return `${n} ${m[2]}`;
+}
+
+export function buyGuide(input, lang = 'zh') {
+  const s = mergeSettings(input || {});
+  const home = s.ship.home === true, pickup = s.ship.pickup === true, far = s.ship.far === true;
+  const bank = s.pay.bank === true, cash = s.pay.cash === true;
+  const ship = [];
+  if (home) ship.push({ key: 'home', fee: oneLine(s.fee) });
+  if (pickup) ship.push({ key: 'pickup', address: oneLine(s.address), hours: oneLine(s.hours) });
+  ship.push({ key: 'far', on: far }, { key: 'abroad' }, { key: 'weather' }, { key: 'pack' });
+  return {
+    step4: (home || far) && pickup ? 'both' : pickup ? 'pick' : 'send',   // 流程第 4 步：寄送、自取，或兩種都有
+    ship,
+    claim: claimText(s.claim, lang),
+    pay: bank && cash ? 'both' : bank ? 'bank' : cash ? 'cash' : 'none',
+    bankNote: bank,        // 有開轉帳才說「匯款帳號確認後用 LINE 傳」
+    store: pickup          // 沒開門市自取，問答就不提「到門市看」
+  };
+}
