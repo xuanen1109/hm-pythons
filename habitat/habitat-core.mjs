@@ -45,6 +45,18 @@ export async function loadPublicAnimals(database) {
     .sort((a, b) => String(b.arrive || '').localeCompare(String(a.arrive || '')) || String(b.code).localeCompare(String(a.code)));
 }
 
+// ---------- public form: dealer application ----------
+// Anyone may create one pending application (see habitat_shops in firestore.rules.snippet).
+// Nobody outside the admin can read it back, change it or delete it.
+export function newShopId() {
+  return 'SHOP-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+export async function sendApplication(database, value) {
+  const id = newShopId();
+  await setDoc(doc(database, COL.shops, id), { ...value, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  return id;
+}
+
 // ---------- admin helpers ----------
 export function watch(database, name, onData, onError) {
   return onSnapshot(collection(database, name), snap => onData(snap.docs.map(d => ({ id: d.id, ...d.data() }))), onError);

@@ -115,6 +115,31 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 .dl>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid #EDE8E2;font-size:14px;line-height:1.6}
 .dl dt{color:#5C544E}.dl dd{margin:0;font-weight:500}
 .dclose{position:absolute;right:10px;top:10px;z-index:2;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.92);font-size:24px;line-height:1;cursor:pointer}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px}
+.form[hidden],.ap-done[hidden]{display:none}
+.fld{display:flex;flex-direction:column;gap:6px;min-width:0;margin:0;padding:0;border:0}
+.full{grid-column:1 / -1}
+.fld label,.lgd{font-size:14px;font-weight:600;line-height:1.5;color:#1A1614}
+.lgd{padding:0;margin:0 0 2px}
+.req{margin-left:6px;font-size:12px;font-weight:700;color:#B3180A}
+.inp{width:100%;min-height:48px;padding:10px 14px;border:1px solid #857B73;border-radius:4px;background:#FFFFFF;color:#1A1614;font:inherit;font-size:16px;line-height:1.5}
+.inp:focus{outline:2px solid #B3180A;outline-offset:1px;border-color:#B3180A}
+.inp[aria-invalid="true"]{border-color:#B3180A;background:#FFF8F6}
+textarea.inp{min-height:120px;resize:vertical}
+.checks{display:flex;flex-wrap:wrap;gap:0 24px}
+.ck{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:15px;line-height:1.5;cursor:pointer}
+.ck input{width:18px;height:18px;margin:0;accent-color:#B3180A;flex:0 0 auto}
+.ck input:focus-visible{outline:2px solid #B3180A;outline-offset:2px}
+.ck.top{align-items:flex-start;min-height:0;padding:10px 0 2px}
+.ck.top input{margin-top:3px}
+.ap-note{margin:0;font-size:13px;line-height:1.6;color:#6E665F}
+.ap-err{margin:0;font-size:14px;line-height:1.6;color:#8C1207}
+.ap-err:empty{display:none}
+.ap-err ul{margin:0;padding-left:1.2em}
+.ap-done{display:flex;flex-direction:column;gap:10px;padding:8px 0}
+.ap-done:focus{outline:none}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+@media (max-width:640px){.form{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1240px){.hn{order:4;flex-basis:100%}}
 @media (max-width:760px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}.dgrid{grid-template-columns:1fr}.dbody{padding:20px}}
 @media (max-width:760px){.hero{display:block;min-height:0}.hero-img{position:relative;inset:auto;height:auto;aspect-ratio:4 / 3;object-position:100% 50%}.hero-scrim{display:none}.hero-body{padding-top:28px;padding-bottom:44px}}
@@ -196,7 +221,7 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 <li class="ws-li" data-t="ws.b3"></li>
 </ul>
 <div style="display:flex; flex-wrap:wrap; gap:12px">
-<a href="#line" class="btn btn-red line-link" data-t="ws.cta1">申請店家帳號</a>
+<a href="#apply" class="btn btn-red" data-t="ws.cta1">申請店家帳號</a>
 <a href="#line" class="btn btn-line line-link" data-t="ws.cta2">LINE 洽詢</a>
 </div>
 </div>
@@ -220,6 +245,44 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 <tbody id="ws-rows"></tbody>
 </table>
 </div>
+</div>
+</div>
+</section>
+
+<section id="apply" style="padding:clamp(56px, 6vw, 96px) 0; scroll-margin-top:80px">
+<div class="wrap" style="display:flex; flex-wrap:wrap; align-items:flex-start; gap:32px 64px">
+<div style="flex:1 1 300px; min-width:0; display:flex; flex-direction:column; gap:14px">
+<h2 class="sec" data-t="ap.title">申請店家帳號</h2>
+<p style="margin:0; font-size:16px; line-height:1.8; color:#3E3632; text-wrap:pretty" data-t="ap.lead"></p>
+<p style="margin:0; font-size:15px; line-height:1.7; color:#5C544E; text-wrap:pretty" data-t="ap.alt"></p>
+<a href="#line" class="more line-link" style="align-self:flex-start"><span data-t="ws.cta2"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+</div>
+<div style="flex:2 1 560px; min-width:0; padding:clamp(20px, 3vw, 32px); background:#FFFFFF; border:1px solid #E6E0D8; border-radius:6px">
+<div class="ap-done" id="ap-done" role="status" tabindex="-1" hidden>
+<h3 style="margin:0; font-size:18px; line-height:1.4; font-weight:700" data-t="ap.sentTitle"></h3>
+<p style="margin:0; font-size:15px; line-height:1.7; color:#3E3632" data-t="ap.sentText"></p>
+<a href="#line" class="btn btn-red line-link" style="align-self:flex-start" data-t="ap.sentLine"></a>
+</div>
+<form class="form" id="ap-form" novalidate>
+<div class="fld full"><label for="ap-name"><span data-t="ap.f.name"></span><span class="req" data-t="ap.req"></span></label><input id="ap-name" class="inp" type="text" autocomplete="organization" maxlength="80" required></div>
+<div class="fld"><label for="ap-person"><span data-t="ap.f.person"></span><span class="req" data-t="ap.req"></span></label><input id="ap-person" class="inp" type="text" autocomplete="name" maxlength="40" required></div>
+<div class="fld"><label for="ap-phone"><span data-t="ap.f.phone"></span><span class="req" data-t="ap.req"></span></label><input id="ap-phone" class="inp" type="tel" autocomplete="tel" maxlength="40" required></div>
+<div class="fld"><label for="ap-line" data-t="ap.f.line"></label><input id="ap-line" class="inp" type="text" autocomplete="off" maxlength="60"></div>
+<div class="fld"><label for="ap-email" data-t="ap.f.email"></label><input id="ap-email" class="inp" type="email" autocomplete="email" maxlength="120"></div>
+<div class="fld"><label for="ap-taxId" data-t="ap.f.taxId"></label><input id="ap-taxId" class="inp" type="text" inputmode="numeric" autocomplete="off" maxlength="10"></div>
+<div class="fld"><label for="ap-license" data-t="ap.f.license"></label><input id="ap-license" class="inp" type="text" autocomplete="off" maxlength="60"></div>
+<div class="fld"><label for="ap-city"><span data-t="ap.f.city"></span><span class="req" data-t="ap.req"></span></label><select id="ap-city" class="inp" required></select></div>
+<div class="fld"><label for="ap-address" data-t="ap.f.address"></label><input id="ap-address" class="inp" type="text" autocomplete="street-address" maxlength="160"></div>
+<fieldset class="fld full"><legend class="lgd" data-t="ap.f.kinds"></legend><div class="checks" id="ap-kinds"></div></fieldset>
+<div class="fld full"><label for="ap-need" data-t="ap.f.need"></label><textarea id="ap-need" class="inp" rows="4" maxlength="500"></textarea></div>
+<div class="hp" aria-hidden="true"><label for="ap-hp">請留空</label><input id="ap-hp" type="text" tabindex="-1" autocomplete="off"></div>
+<div class="full" style="display:flex; flex-direction:column; gap:2px">
+<label class="ck top"><input type="checkbox" id="ap-ok"><span data-t="ap.consent"></span></label>
+<p class="ap-note" data-t="ap.privacy"></p>
+</div>
+<div class="full ap-err" id="ap-err" role="alert"></div>
+<div class="full"><button type="submit" class="btn btn-red" id="ap-send" data-t="ap.send"></button></div>
+</form>
 </div>
 </div>
 </section>
@@ -283,7 +346,7 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 </div>
 <div class="fcol"><h3 data-t="foot.c2">店家</h3>
 <a href="#wholesale" data-t="nav.wholesale"></a>
-<a href="#line" class="line-link" data-t="foot.apply"></a>
+<a href="#apply" data-t="foot.apply"></a>
 </div>
 <div class="fcol"><h3 data-t="foot.c3">客服</h3>
 <a href="#line" class="line-link" data-t="foot.contact"></a>
@@ -318,7 +381,8 @@ dialog.detail::backdrop{background:rgba(15,13,12,.6)}
 </div>
 
 <script type="module">
-import { habitatApp, db, loadSettings, loadPublicAnimals, seedPreview, mergeSettings, SPECIES, COUNTRIES, SEX, lineAddUrl, esc, sized, mainPhoto, IS_PREVIEW } from './habitat-core.mjs';
+import { habitatApp, db, loadSettings, loadPublicAnimals, seedPreview, mergeSettings, SPECIES, COUNTRIES, SEX, lineAddUrl, esc, sized, mainPhoto, IS_PREVIEW,
+  TW_CITIES, SHOP_KINDS, checkApplication, sendApplication } from './habitat-core.mjs';
 
 const STR = {
   zh: {
@@ -336,6 +400,12 @@ const STR = {
     img: { hero: "深色石板上的球蟒", about: "整排飼養盒的飼養室，工作桌上放著電子秤和一隻球蟒" },
     about: { title: "關於棲所", p1: "棲所是台灣的爬蟲經銷商，以球蟒為主，也進口守宮、蜥蜴和其他爬蟲。", p2: "每隻個體到貨後先檢疫，再給固定編號。購買後可以查看牠的親代、體重、進食和蛻皮紀錄。" },
     guides: { title: "飼養知識", a1: "球蟒新手入門：飼養箱、溫度和濕度", d1: "第一次養球蟒要準備的東西，一次整理。", a2: "看懂基因名稱：Banana、Pied、Clown", d2: "常見基因的外觀差異和遺傳方式。", a3: "到貨後第一週要注意什麼", d3: "先讓牠安靜適應環境，再開始餵食。" },
+    ap: { title: "申請店家帳號", lead: "填好以下資料送出，我們確認後會用 LINE 或電話聯絡你。", alt: "不方便填表，也可以直接用 LINE 把資料傳給我們。",
+      req: "必填", choose: "請選擇", outside: "台灣以外",
+      f: { name: "店名", person: "聯絡人", phone: "電話", line: "LINE ID", email: "Email", taxId: "統一編號", license: "營業登記或許可證字號", city: "縣市", address: "店家地址", kinds: "主要經營", need: "想找的品種或其他需求" },
+      consent: "我同意棲所用以上資料審核申請、和我聯絡。", privacy: "資料只有棲所看得到，不會公開。", send: "送出申請", sending: "送出中…",
+      sentTitle: "已收到你的申請", sentText: "我們確認後會用 LINE 或電話聯絡你。想更快聯絡，也可以先加 LINE 好友。", sentLine: "加入 LINE 好友",
+      e: { required: "請填{x}。", long: "{x}太長了。", city: "請選縣市。", phone: "電話號碼看起來不完整，請再確認。", email: "Email 格式不對。", taxId: "統一編號是 8 位數字。", consent: "請勾選同意，我們才能用這些資料聯絡你。", fail: "送出失敗，請稍後再試，或直接用 LINE 把資料傳給我們。" } },
     line: { title: "加入 LINE 官方帳號", text: "新到貨、預訂和寄送時間，會先在 LINE 通知。", cta: "加入好友", id: "LINE 帳號：" },
     d: { species: "品種", sex: "性別", hatch: "孵化", spec: "規格", origin: "來源", sire: "父", dam: "母", food: "食物", rec: "最近紀錄", ask: "LINE 詢問這隻" },
     foot: { tagline: "台灣爬蟲進口、零售與批發。", navLabel: "頁尾選單", c1: "選購", c2: "店家", c3: "客服", c4: "關於", apply: "申請帳號", contact: "聯絡我們",
@@ -356,6 +426,12 @@ const STR = {
     img: { hero: "Ball python resting on dark slate", about: "Animal room with racks of tubs, and a scale and a ball python on the work table" },
     about: { title: "About Habitat", p1: "Habitat is a reptile distributor in Taiwan. We focus on ball pythons and also import geckos, lizards and other reptiles.", p2: "Every animal is quarantined when it arrives and given a permanent ID. After purchase you can see its parents, weight, feeding and shedding records." },
     guides: { title: "Care guides", a1: "Ball python basics: enclosure, temperature and humidity", d1: "What to prepare before your first ball python.", a2: "Reading morph names: Banana, Pied, Clown", d2: "How common morphs look and how they are inherited.", a3: "The first week after your animal arrives", d3: "Let it settle in quietly before the first feeding." },
+    ap: { title: "Apply for a dealer account", lead: "Fill in the form and send it. We will contact you by LINE or phone after we review it.", alt: "Prefer not to use the form? Send us the same details on LINE.",
+      req: "Required", choose: "Select", outside: "Outside Taiwan",
+      f: { name: "Shop name", person: "Contact person", phone: "Phone", line: "LINE ID", email: "Email", taxId: "Tax ID (統一編號)", license: "Business registration or licence no.", city: "City or county", address: "Shop address", kinds: "What you sell", need: "Species you are looking for, or other notes" },
+      consent: "I agree that HABITAT may use these details to review my application and contact me.", privacy: "Only HABITAT can see these details. They are never made public.", send: "Send application", sending: "Sending…",
+      sentTitle: "Application received", sentText: "We will contact you by LINE or phone after we review it. For a faster reply, add us on LINE.", sentLine: "Add us on LINE",
+      e: { required: "{x} is required.", long: "{x} is too long.", city: "Please choose your city or county.", phone: "Please check the phone number.", email: "Please check the email address.", taxId: "The tax ID (統一編號) is 8 digits.", consent: "Please tick the box so we can contact you.", fail: "We couldn't send the form. Please try again later, or send the same details on LINE." } },
     line: { title: "Follow us on LINE", text: "New arrivals, reservations and shipping dates are announced on LINE first.", cta: "Add friend", id: "LINE ID: " },
     d: { species: "Species", sex: "Sex", hatch: "Hatched", spec: "Size", origin: "Origin", sire: "Sire", dam: "Dam", food: "Food", rec: "Recent records", ask: "Ask about this one on LINE" },
     foot: { tagline: "Reptile imports, retail and wholesale in Taiwan.", navLabel: "Footer menu", c1: "Shop", c2: "Dealers", c3: "Help", c4: "About", apply: "Apply for an account", contact: "Contact",
@@ -376,6 +452,12 @@ const STR = {
     img: { hero: "黒いスレートの上のボールパイソン", about: "飼育ケースが並ぶ飼育室。作業台にはスケールとボールパイソン" },
     about: { title: "HABITATについて", p1: "HABITAT（棲所）は台湾の爬虫類ディストリビューターです。ボールパイソンを中心に、ヤモリやトカゲなどの爬虫類も輸入しています。", p2: "入荷した個体はすべて検疫を行い、個体番号を付けて管理しています。ご購入後は親個体・体重・給餌・脱皮の記録をご確認いただけます。" },
     guides: { title: "飼育ガイド", a1: "ボールパイソン飼育の基本：ケージ・温度・湿度", d1: "初めてお迎えする前に準備するもの。", a2: "モルフ名の読み方：バナナ・パイド・クラウン", d2: "代表的なモルフの見た目と遺伝のしくみ。", a3: "お迎え後1週間の過ごし方", d3: "まずは落ち着かせてから、給餌を始めましょう。" },
+    ap: { title: "業者アカウントのお申し込み", lead: "以下をご記入のうえ送信してください。確認後、LINEまたはお電話でご連絡します。", alt: "フォームの入力が難しい場合は、同じ内容をLINEでお送りいただいてもかまいません。",
+      req: "必須", choose: "選択してください", outside: "台湾以外",
+      f: { name: "店名", person: "ご担当者名", phone: "電話番号", line: "LINE ID", email: "メールアドレス", taxId: "統一番号", license: "営業登録番号または許可番号", city: "所在地（県・市）", address: "店舗住所", kinds: "主な取扱い", need: "お探しの種類・その他ご要望" },
+      consent: "申し込みの審査とご連絡のために、上記の情報をHABITATが利用することに同意します。", privacy: "ご記入の情報はHABITATのみが確認し、公開されることはありません。", send: "申し込む", sending: "送信中…",
+      sentTitle: "お申し込みを受け付けました", sentText: "確認後、LINEまたはお電話でご連絡します。お急ぎの場合は、LINEで友だち追加してください。", sentLine: "LINEで友だち追加",
+      e: { required: "{x}を入力してください。", long: "{x}が長すぎます。", city: "所在地を選択してください。", phone: "電話番号をご確認ください。", email: "メールアドレスの形式をご確認ください。", taxId: "統一番号は8桁の数字です。", consent: "ご連絡のため、同意にチェックを入れてください。", fail: "送信できませんでした。時間をおいて再度お試しいただくか、LINEで同じ内容をお送りください。" } },
     line: { title: "LINE公式アカウント", text: "新着個体・ご予約・発送日は、LINEで先にお知らせします。", cta: "友だち追加", id: "LINE ID：" },
     d: { species: "種類", sex: "性別", hatch: "孵化", spec: "サイズ", origin: "原産国", sire: "父", dam: "母", food: "餌", rec: "最近の記録", ask: "この個体についてLINEで問い合わせる" },
     foot: { tagline: "台湾の爬虫類輸入・小売・卸売。", navLabel: "フッターメニュー", c1: "ショップ", c2: "業者様", c3: "サポート", c4: "会社案内", apply: "アカウント申込", contact: "お問い合わせ",
@@ -415,6 +497,7 @@ function applyText() {
   renderCompany();
   renderGrid();
   renderWholesale();
+  renderApply();
 }
 
 function speciesName(a) { return SPECIES[a.species]?.[lang] || SPECIES.other[lang]; }
@@ -500,6 +583,79 @@ document.addEventListener('click', e => {
 });
 $('lang-btn').addEventListener('click', () => { const m = $('lang-menu'); m.hidden = !m.hidden; $('lang-btn').setAttribute('aria-expanded', String(!m.hidden)); });
 $('show-all').addEventListener('click', () => { showAll = true; renderGrid(); });
+// ---------- 申請店家帳號: one pending application into habitat_shops (admin › 店家帳號 › 待審核) ----------
+const AP_FIELDS = ['name', 'person', 'phone', 'line', 'email', 'taxId', 'license', 'city', 'address', 'need'];
+const AP_ORDER = [...AP_FIELDS, 'consent'];
+const apInput = key => $(key === 'consent' ? 'ap-ok' : 'ap-' + key);
+let apErrors = {};
+let apSending = false;
+
+function localDay() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function renderApply() {
+  const city = $('ap-city'), current = city.value;
+  const picked = new Set([...document.querySelectorAll('#ap-kinds input:checked')].map(i => i.value));
+  city.innerHTML = `<option value="">${esc(t('ap.choose'))}</option>` + Object.entries(TW_CITIES).map(([zh, en]) =>
+    `<option value="${esc(zh)}">${esc(zh === '台灣以外' ? t('ap.outside') : lang === 'en' ? en : zh)}</option>`).join('');
+  city.value = current;
+  $('ap-kinds').innerHTML = Object.entries(SHOP_KINDS).map(([zh, other]) =>
+    `<label class="ck"><input type="checkbox" value="${esc(zh)}"${picked.has(zh) ? ' checked' : ''}><span>${esc(lang === 'zh' ? zh : other[lang])}</span></label>`).join('');
+  showApplyErrors(apErrors, false);
+}
+function applyMessage(key, code) {
+  if (key === 'city') return t('ap.e.city');
+  if (code === 'required' || code === 'long') return t('ap.e.' + code).replace('{x}', t('ap.f.' + key));
+  return t('ap.e.' + code);
+}
+function showApplyErrors(errors, focus = true) {
+  apErrors = errors;
+  AP_ORDER.forEach(key => apInput(key).removeAttribute('aria-invalid'));
+  const keys = AP_ORDER.filter(key => errors[key]);
+  keys.forEach(key => apInput(key).setAttribute('aria-invalid', 'true'));
+  $('ap-err').innerHTML = keys.length ? `<ul>${keys.map(key => `<li>${esc(applyMessage(key, errors[key]))}</li>`).join('')}</ul>` : '';
+  if (focus && keys.length) apInput(keys[0]).focus();
+}
+function applyDone() {
+  $('ap-form').hidden = true;
+  $('ap-done').hidden = false;
+  $('ap-done').focus();
+}
+// Fixing a field takes its message away at once; the others stay until the next 送出.
+$('ap-form').addEventListener('input', e => {
+  const key = e.target.id === 'ap-ok' ? 'consent' : String(e.target.id || '').replace(/^ap-/, '');
+  if (!apErrors[key]) return;
+  const rest = { ...apErrors };
+  delete rest[key];
+  showApplyErrors(rest, false);
+});
+$('ap-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (apSending) return;
+  const input = Object.fromEntries(AP_FIELDS.map(key => [key, $('ap-' + key).value]));
+  input.kinds = [...document.querySelectorAll('#ap-kinds input:checked')].map(i => i.value);
+  input.consent = $('ap-ok').checked;
+  const checked = checkApplication(input, localDay());
+  showApplyErrors(checked.errors);
+  if (!checked.ok) return;
+  if ($('ap-hp').value.trim()) return applyDone();   // only bots fill the hidden field: nothing is saved
+  apSending = true;
+  $('ap-send').disabled = true;
+  $('ap-send').textContent = t('ap.sending');
+  try {
+    await sendApplication(db(habitatApp()), checked.value);
+    applyDone();
+  } catch (err) {
+    console.error('[habitat] application not sent', err);
+    $('ap-err').textContent = t('ap.e.fail');
+  } finally {
+    apSending = false;
+    $('ap-send').disabled = false;
+    $('ap-send').textContent = t('ap.send');
+  }
+});
+
 $('d-close').addEventListener('click', () => $('detail').close());
 $('detail').addEventListener('click', e => { if (e.target === $('detail')) $('detail').close(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('lang-menu').hidden) { $('lang-menu').hidden = true; $('lang-btn').focus(); } });

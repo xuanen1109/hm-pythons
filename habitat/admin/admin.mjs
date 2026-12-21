@@ -601,7 +601,7 @@ ${tabsBar(tabs, state.shTab, 'data-shtab', '依狀態篩選')}
 <tbody>${rows.map(s => `<tr${sel?.id === s.id ? ' class="sel"' : ''}><th scope="row"><a class="tlink" href="#shops/${encodeURIComponent(s.id)}">${esc(s.name)}</a></th><td>${esc(s.person)}</td><td>${esc(s.city)}</td><td class="wrap">${esc(s.kinds)}</td><td>${esc(s.appliedAt)}</td><td>${pill(M.SHOP_STATUS, s.status)}</td>
 <td><div class="acts">${s.status === 'pending' ? `<button type="button" class="btn btn-red" data-shop-act="approve" data-id="${esc(s.id)}">通過<span class="sr"> ${esc(s.name)}</span></button><button type="button" class="btn btn-line" data-reject-row="${esc(s.id)}">退回<span class="sr"> ${esc(s.name)}</span></button>` : ''}${s.status === 'rejected' ? `<button type="button" class="btn btn-line" data-shop-act="reopen" data-id="${esc(s.id)}">重新審核<span class="sr"> ${esc(s.name)}</span></button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
 ${rows.length ? '' : `<p class="empty">${state.ready.shops ? '這個狀態沒有店家。' : '載入中…'}</p>`}
-<div class="lbar"><span>顯示 ${rows.length} 家</span><span>前台的店家申請表在下一階段上線，現在可以先手動新增。</span></div>
+<div class="lbar"><span>顯示 ${rows.length} 家</span><span>店家在官網填的申請會出現在「待審核」，也可以按「新增店家」手動建。</span></div>
 </section>
 ${sel ? shopDetail(sel) : (state.shSel && state.ready.shops ? '<section class="panel" id="detail-panel"><div class="pbody"><p class="empty">找不到這家店，可能已經被刪掉了。</p></div></section>' : '')}
 </div>`;
@@ -609,7 +609,7 @@ ${sel ? shopDetail(sel) : (state.shSel && state.ready.shops ? '<section class="p
 function shopDetail(s) {
   const row = (label, value) => `<div><dt>${label}</dt><dd>${value ? esc(value) : '<span class="cellsub">未填</span>'}</dd></div>`;
   return `<section class="panel" aria-labelledby="h-shop" id="detail-panel">
-<div class="panel-h"><div><h2 id="h-shop" class="h2">申請資料：${esc(s.name)}</h2><p class="pnote">${s.appliedAt ? esc(s.appliedAt) + ' 申請' : ''}${s.source === 'manual' ? '・後台手動新增' : ''}</p></div>${pill(M.SHOP_STATUS, s.status)}</div>
+<div class="panel-h"><div><h2 id="h-shop" class="h2">申請資料：${esc(s.name)}</h2><p class="pnote">${s.appliedAt ? esc(s.appliedAt) + ' 申請' : ''}${s.source === 'manual' ? '・後台手動新增' : s.source === 'form' ? '・官網申請表' : ''}</p></div>${pill(M.SHOP_STATUS, s.status)}</div>
 <div class="pbody"><div class="cols"><div class="col-main"><dl class="dl">
 ${row('店名', s.name)}${row('聯絡人', s.person)}${row('電話', s.phone)}${row('LINE ID', s.line)}${row('Email', s.email)}${row('統一編號', s.taxId)}
 ${row('營業登記或許可證字號', s.license)}${row('店家地址', [s.city, s.address].filter(Boolean).join(' '))}${row('主要經營', s.kinds)}${row('想找的品種或其他需求', s.need)}

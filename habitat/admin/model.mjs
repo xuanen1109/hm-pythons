@@ -1,6 +1,6 @@
 // 棲所 HABITAT admin — rules for the data, with no screen and no Firebase (tests/habitat-model.test.mjs).
 // Field lists in DOC_KEYS must match habitat/firestore.rules.snippet (a test compares them).
-import { SPECIES, COUNTRIES, SEX, STATUS, SUPPLY_CATS, DEFAULT_SETTINGS, docIdFromCode, mergeSettings } from '../habitat-data.mjs';
+import { SPECIES, COUNTRIES, SEX, STATUS, SUPPLY_CATS, DEFAULT_SETTINGS, docIdFromCode, mergeSettings, SHOP_MAX } from '../habitat-data.mjs';
 
 export const LIMITS = { photos: 4, records: 500, importRows: 1000, orderItems: 50, batch: 400 };
 export const PHOTO_SLOTS = ['主要照片', '背面', '腹面', '頭部'];
@@ -408,17 +408,17 @@ export function emptyShop(today = '') {
 export function validateShop(input) {
   const errors = [];
   const value = {
-    name: text(errors, input?.name, 80, '店名', true),
-    person: text(errors, input?.person, 40, '聯絡人'),
-    phone: text(errors, input?.phone, 40, '電話'),
-    line: text(errors, input?.line, 60, 'LINE ID'),
-    email: text(errors, input?.email, 120, 'Email'),
-    taxId: text(errors, input?.taxId, 20, '統一編號'),
-    license: text(errors, input?.license, 60, '營業登記或許可證字號'),
-    city: text(errors, input?.city, 20, '縣市'),
-    address: text(errors, input?.address, 160, '地址'),
-    kinds: text(errors, input?.kinds, 80, '主要經營'),
-    need: text(errors, input?.need, 500, '需求'),
+    name: text(errors, input?.name, SHOP_MAX.name, '店名', true),
+    person: text(errors, input?.person, SHOP_MAX.person, '聯絡人'),
+    phone: text(errors, input?.phone, SHOP_MAX.phone, '電話'),
+    line: text(errors, input?.line, SHOP_MAX.line, 'LINE ID'),
+    email: text(errors, input?.email, SHOP_MAX.email, 'Email'),
+    taxId: text(errors, input?.taxId, SHOP_MAX.taxId, '統一編號'),
+    license: text(errors, input?.license, SHOP_MAX.license, '營業登記或許可證字號'),
+    city: text(errors, input?.city, SHOP_MAX.city, '縣市'),
+    address: text(errors, input?.address, SHOP_MAX.address, '地址'),
+    kinds: text(errors, input?.kinds, SHOP_MAX.kinds, '主要經營'),
+    need: text(errors, input?.need, SHOP_MAX.need, '需求'),
     status: has(SHOP_STATUS, input?.status) ? input.status : (errors.push('狀態不正確。'), 'pending'),
     reason: text(errors, input?.reason, 200, '退回原因'),
     appliedAt: '', reviewedAt: '',

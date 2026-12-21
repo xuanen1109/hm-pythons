@@ -88,3 +88,58 @@ export function docIdFromCode(code) {
 export function mainPhoto(photos) {
   return (Array.isArray(photos) ? photos : []).find(Boolean) || '';
 }
+
+// ---------- dealer accounts (habitat_shops) ----------
+// Longest value per field. The admin's 新增店家, the public application form and
+// habitat/firestore.rules.snippet all use these numbers (tests/habitat-rules.test.mjs compares them).
+export const SHOP_MAX = { name: 80, person: 40, phone: 40, line: 60, email: 120, taxId: 8, license: 60,
+  city: 20, address: 160, kinds: 80, need: 500 };
+export const TW_CITIES = {
+  '台北市': 'Taipei City', '新北市': 'New Taipei City', '基隆市': 'Keelung City', '桃園市': 'Taoyuan City',
+  '新竹市': 'Hsinchu City', '新竹縣': 'Hsinchu County', '苗栗縣': 'Miaoli County', '台中市': 'Taichung City',
+  '彰化縣': 'Changhua County', '南投縣': 'Nantou County', '雲林縣': 'Yunlin County', '嘉義市': 'Chiayi City',
+  '嘉義縣': 'Chiayi County', '台南市': 'Tainan City', '高雄市': 'Kaohsiung City', '屏東縣': 'Pingtung County',
+  '宜蘭縣': 'Yilan County', '花蓮縣': 'Hualien County', '台東縣': 'Taitung County', '澎湖縣': 'Penghu County',
+  '金門縣': 'Kinmen County', '連江縣': 'Lienchiang County', '台灣以外': 'Outside Taiwan'
+};
+export const SHOP_KINDS = {
+  '球蟒': { en: 'Ball pythons', ja: 'ボールパイソン' },
+  '守宮': { en: 'Geckos', ja: 'ヤモリ' },
+  '蜥蜴': { en: 'Lizards', ja: 'トカゲ' },
+  '其他爬蟲': { en: 'Other reptiles', ja: 'その他の爬虫類' },
+  '爬蟲用品': { en: 'Reptile supplies', ja: '爬虫類用品' }
+};
+
+// Phone numbers, email and tax ID typed with a Chinese keyboard: full-width digits and signs to plain ones.
+const toHalfWidth = value => String(value ?? '').replace(/[０-９＠．－＋（）＃]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+
+// One application from the public form (/habitat/ → 申請店家帳號).
+// Returns error codes per field; the page turns them into its own language.
+// The value is what goes into habitat_shops (plus createdAt / updatedAt from the server).
+export function checkApplication(input = {}, today = '') {
+  const errors = {};
+  const line = (key, required = false, half = false) => {
+    const raw = half ? toHalfWidth(input[key]) : String(input[key] ?? '');
+    const v = raw.replace(/\s+/g, ' ').trim();
+    if (required && !v) errors[key] = 'required';
+    else if (v.length > SHOP_MAX[key]) errors[key] = 'long';
+    return v;
+  };
+  const value = {
+    name: line('name', true), person: line('person', true), phone: line('phone', true, true),
+    line: line('line'), email: line('email', false, true), taxId: toHalfWidth(input.taxId).replace(/[\s-]/g, ''),
+    license: line('license'), city: line('city', true), address: line('address'), kinds: '', need: '',
+    status: 'pending', reason: '', appliedAt: today, reviewedAt: '', source: 'form'
+  };
+  const picked = (Array.isArray(input.kinds) ? input.kinds : []).filter(k => Object.prototype.hasOwnProperty.call(SHOP_KINDS, k));
+  value.kinds = Object.keys(SHOP_KINDS).filter(k => picked.includes(k)).join('、');
+  value.need = String(input.need ?? '').replace(/\r\n?/g, '\n').trim();
+  if (value.need.length > SHOP_MAX.need) errors.need = 'long';
+  if (!errors.phone && (value.phone.match(/\d/g) || []).length < 6) errors.phone = 'phone';
+  if (!errors.city && !Object.prototype.hasOwnProperty.call(TW_CITIES, value.city)) errors.city = 'required';
+  if (!errors.email && value.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)) errors.email = 'email';
+  if (!errors.taxId && value.taxId && !/^\d{8}$/.test(value.taxId)) errors.taxId = 'taxId';
+  if (input.consent !== true) errors.consent = 'consent';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) errors.appliedAt = 'date';
+  return { ok: Object.keys(errors).length === 0, errors, value };
+}

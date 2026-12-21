@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DOC_KEYS, LIMITS, STOCK, SHOP_STATUS, ORDER_STATUS } from '../habitat/admin/model.mjs';
-import { STATUS } from '../habitat/habitat-data.mjs';
+import { STATUS, SHOP_MAX, checkApplication } from '../habitat/habitat-data.mjs';
 
 const HABITAT = fileURLToPath(new URL('../habitat/', import.meta.url));
 const raw = readFileSync(join(HABITAT, 'firestore.rules.snippet'), 'utf8');
@@ -54,12 +54,14 @@ test('照片、紀錄、訂單品項的上限，和後台一樣', () => {
 });
 
 // The public site /habitat/ may read exactly two things: animals shown on the site, and the settings document.
+// It may also create one pending shop application (T-0066), which it cannot read back.
 // Private costs, shops, orders, counters and supplies stay admin-only.
 const PUBLIC = [
   ['habitat_animals', 'read', 'resource.data.web == true'],
   ['habitat_settings', 'get', "docId == 'site'"],
+  ['habitat_shops', 'create', 'isShopApplication(shopId, request.resource.data)'],
 ];
-test('前台只開放兩種公開讀取（前台顯示的個體、網站設定），其他每一條都要先是管理員', () => {
+test('前台只開放兩種公開讀取（前台顯示的個體、網站設定）和店家申請表的新增，其他每一條都要先是管理員', () => {
   const allows = Object.values(COLLECTIONS).flatMap(collection =>
     [...block(collection).matchAll(/allow\s+([a-z, ]+):\s*if\s+([^;]+);/g)]
       .map(([, ops, condition]) => [collection, ops.trim(), condition.trim()]));
@@ -67,6 +69,23 @@ test('前台只開放兩種公開讀取（前台顯示的個體、網站設定�
   const open = allows.filter(([, , condition]) => !condition.startsWith('isHabitatAdmin()'));
   assert.deepEqual(open, PUBLIC, '公開的規則和預期不一樣');
   assert.match(rules, /function isHabitatAdmin\(\)\s*\{\s*return isHmWholesaleAdmin\(\);\s*\}/);
+});
+
+test('店家申請表：規則要的欄位、長度和狀態，和前台送出的一樣', () => {
+  const at = rules.indexOf('function isShopApplication(');
+  assert.ok(at >= 0, '規則裡找不到 isShopApplication');
+  const fn = rules.slice(at, rules.indexOf('\n    }', at));
+  assert.deepEqual(sorted(listAfter(fn, 'hasOnly(')), sorted(DOC_KEYS.shops));
+  assert.deepEqual(sorted(listAfter(fn, 'hasAll(')), sorted(DOC_KEYS.shops));
+  const max = Object.fromEntries([...fn.matchAll(/habitatText\(d\.(\w+), \d+, (\d+)\)/g)].map(([, key, n]) => [key, Number(n)]));
+  assert.deepEqual(max, SHOP_MAX, '規則裡的長度上限和 SHOP_MAX 不一樣');
+  for (const must of ["d.status == 'pending'", "d.source == 'form'", "d.reason == ''", "d.reviewedAt == ''",
+    'd.createdAt == request.time', 'd.updatedAt == request.time', "shopId.matches('^SHOP-"]) {
+    assert.ok(fn.includes(must), `規則少了 ${must}`);
+  }
+  const { value } = checkApplication({ name: '某某爬蟲', person: '王小明', phone: '0912345678', city: '台中市', consent: true }, '2026-12-21');
+  assert.equal(value.status, 'pending');
+  assert.equal(value.source, 'form');
 });
 
 test('habitat 資料夾裡沒有任何 Email 名單（只允許測試用的 example.com 和 hm.local）', () => {
