@@ -4,10 +4,10 @@
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from '../../admin-modules/firebase-bridge.mjs';
 import {
   habitatApp, db, COL, SPECIES, COUNTRIES, STATUS, SUPPLY_CATS,
-  mergeSettings, watch, watchDoc, getPrivate, save, remove, uploadPhoto, seedPreview, esc, sized, lineAddUrl, IS_PREVIEW
+  mergeSettings, watch, watchDoc, getPrivate, save, remove, uploadPhoto, seedPreview, esc, sized, lineAddUrl, IS_PREVIEW, normEmail
 } from '../habitat-core.mjs';
 import * as M from './model.mjs';
-import { createAnimal, createOrder, writeImport } from './store.mjs';
+import { createAnimal, createOrder, writeImport, writeDealers, saveWholesale } from './store.mjs';
 
 const app = habitatApp('admin-app');
 const auth = getAuth(app);
@@ -17,12 +17,13 @@ const root = document.documentElement;
 
 const state = {
   view: 'home', animals: [], supplies: [], shops: [], orders: [], settings: mergeSettings(),
-  ready: { animals: false, supplies: false, shops: false, orders: false, settings: false },
+  ready: { animals: false, supplies: false, shops: false, orders: false, settings: false, dealers: false, wholesale: false },
+  dealers: [], wholesale: [], wholesaleAt: 0, dealerError: '', wsError: '',   // 店家登入和店家價目表（T-0070），後台自動維護
   aTab: 'all', aQ: '', aSp: 'all', aC: 'all', aSex: 'all',
   sTab: 'all', sQ: '',
   shTab: 'pending', shSel: '', shRejecting: false,
   oTab: 'all', oSel: '',
-  edit: null, editPrivate: {}, editIsNew: false, recTab: 'all', dirty: false, lastHash: 'home'
+  edit: null, editPrivate: {}, editIsNew: false, justCreated: '', recTab: 'all', dirty: false, lastHash: 'home'
 };
 let unsubs = [];
 
@@ -115,10 +116,71 @@ async function start() {
   try { await seedPreview(database); } catch (e) { console.warn(e); } finally { starting = false; }
   const onErr = what => e => { if (e?.code === 'permission-denied') deny(e); else fail(e, what + '讀取'); };
   const ok = fn => (...args) => { fn(...args); grant(); };
-  const list = (key, label) => watch(database, COL[key], ok(items => { state[key] = items; state.ready[key] = true; rerender(); }), onErr(label));
-  unsubs.push(list('animals', '個體'), list('supplies', '用品'), list('shops', '店家'), list('orders', '訂單'));
+  const list = (key, label, after) => watch(database, COL[key], ok(items => { state[key] = items; state.ready[key] = true; rerender(); after?.(); }), onErr(label));
+  unsubs.push(list('animals', '個體', queueWholesale), list('supplies', '用品'), list('shops', '店家', queueDealers), list('orders', '訂單'));
+  // 店家登入和價目表（T-0070）：讀不到（例如資料庫規則還沒發布）只在店家頁提醒，不影響後台其他功能。
+  unsubs.push(watch(database, COL.dealers, items => { state.dealers = items; state.ready.dealers = true; state.dealerError = ''; queueDealers(); if (state.view === 'shops') rerender(); },
+    e => { state.dealerError = e?.code || String(e); console.warn('[habitat admin] 店家登入', e); if (state.view === 'shops') rerender(); }));
+  unsubs.push(watchDoc(database, COL.wholesale, 'list', data => {
+    state.wholesale = Array.isArray(data?.rows) ? data.rows : [];
+    state.wholesaleAt = data ? M.stampMs(data.updatedAt) : 0;
+    state.ready.wholesale = true; queueWholesale();
+  },
+    e => wholesaleProblem(e)));
   unsubs.push(watchDoc(database, COL.settings, 'site', ok(data => { state.settings = mergeSettings(data || {}); state.ready.settings = true; rerender(); }), onErr('設定')));
 }
+// ---------- 店家登入和店家價目表（T-0070）：照店家和個體資料自動維護 ----------
+// habitat_dealers：已通過、有登入信箱的店家各一筆。店家通過、停用、改信箱、刪除後，這裡自動跟著改。
+let dlTimer = 0, dlBusy = false, dlAgain = false;
+function queueDealers() { clearTimeout(dlTimer); dlTimer = setTimeout(syncDealers, 300); }
+async function syncDealers() {
+  if (!state.ready.shops || !state.ready.dealers || state.dealerError) return;
+  if (dlBusy) { dlAgain = true; return; }
+  dlBusy = true;
+  try {
+    const plan = M.planDealers(state.shops, state.dealers);
+    if (plan.set.length || plan.del.length) await writeDealers(database, plan);
+  } catch (e) {
+    state.dealerError = e?.code || String(e);
+    console.warn('[habitat admin] 店家登入沒有更新', e);
+    if (state.view === 'shops') rerender();
+  } finally { dlBusy = false; if (dlAgain) { dlAgain = false; queueDealers(); } }
+}
+// habitat_wholesale/list：開放批發、沒賣掉的個體和批發價。存個體後重算，有變才寫入。
+// wsPending：這個分頁剛存好的批發價（個體 id → 價格），寫進價目表後就清掉。
+// 價目表寫好之後才改過的個體（別的裝置改的、存完馬上關掉分頁的），會重讀那幾隻的批發價，不沿用表上的舊價格；
+// wsChecked 記這個分頁已經核對過的個體和當時的存檔時間，不重複讀。
+const wsPending = new Map(), wsChecked = new Map();
+let wsTimer = 0, wsBusy = false, wsAgain = false, wsWarned = false;
+function queueWholesale() { clearTimeout(wsTimer); wsTimer = setTimeout(syncWholesale, 500); }
+function wholesaleProblem(e) {
+  state.wsError = e?.code || String(e);
+  console.warn('[habitat admin] 店家價目表', e);
+  if (!wsWarned) { wsWarned = true; toast('店家價目表沒有更新：' + why(e), true); }
+}
+async function syncWholesale() {
+  if (!state.ready.animals || !state.ready.wholesale || state.wsError) return;
+  if (wsBusy) { wsAgain = true; return; }
+  wsBusy = true;
+  try {
+    const used = new Map(wsPending);
+    const stale = M.staleWholesale(state.animals, state.wholesaleAt, wsChecked);
+    let plan = M.planWholesale(state.animals, state.wholesale, used);
+    // 只讀需要的幾隻：價目表還沒有的、價目表寫好之後才改過的（這個分頁剛存的已經知道價格，不用讀）
+    const read = [...new Set([...plan.missing, ...stale])].filter(id => !used.has(id));
+    if (read.length) {
+      for (const [id, priv] of await Promise.all(read.map(async id => [id, await getPrivate(database, id)]))) used.set(id, priv.dealer ?? '');
+      plan = M.planWholesale(state.animals, state.wholesale, used);
+    }
+    // 核對過改過的個體，就算價目表內容一樣也重寫一次，讓價目表的存檔時間往後，下次打開後台不用再讀
+    if (stale.length || !M.sameWholesale(plan.rows, state.wholesale)) await saveWholesale(database, plan.rows);
+    for (const a of state.animals) if (stale.includes(a.id)) wsChecked.set(a.id, M.stampMs(a.updatedAt));
+    for (const [id, price] of used) if (wsPending.get(id) === price) wsPending.delete(id);
+    if (plan.over && !wsWarned) { wsWarned = true; toast(`開放批發、還沒賣掉的個體超過 ${M.LIMITS.wholesaleRows} 隻，店家只看得到前 ${M.LIMITS.wholesaleRows} 隻。`, true); }
+  } catch (e) { wholesaleProblem(e); }
+  finally { wsBusy = false; if (wsAgain) { wsAgain = false; queueWholesale(); } }
+}
+
 function rerender() {
   updateNavCounts();
   if (state.view === 'animal') return; // never overwrite an open edit form
@@ -202,7 +264,8 @@ ${recent.length ? '' : `<p class="empty">${state.ready.animals ? '還沒有個�
 <section class="panel" aria-labelledby="h-site"><div class="panel-h"><h2 id="h-site" class="h2">前台現在顯示</h2></div><div class="pbody">
 <dl class="dl dl-stack">
 <div><dt>個體</dt><dd>${onWeb.length} 隻（現貨 ${onWeb.filter(a => a.status === 'avail').length}、已預訂 ${onWeb.filter(a => a.status === 'res').length}）</dd></div>
-<div><dt>批發預覽表</dt><dd>${onWeb.filter(a => a.wholesale).length} 隻</dd></div>
+<div><dt>首頁可批發</dt><dd>${onWeb.filter(a => a.wholesale).length} 隻（沒登入的人看得到，不顯示價格）</dd></div>
+<div><dt>店家價目表</dt><dd>${state.wholesale.length} 隻，開通的店家 ${state.dealers.length} 家</dd></div>
 <div><dt>LINE 帳號</dt><dd>${state.settings.line ? `<a href="${esc(lineAddUrl(state.settings.line))}" target="_blank" rel="noopener">${esc(state.settings.line)}</a>` : '還沒設定'}</dd></div>
 <div><dt>公告列</dt><dd>${esc(state.settings.notice || '（不顯示）')}</dd></div>
 </dl></div></section>
@@ -304,7 +367,10 @@ function openImport() {
     }
     $('imp-go').disabled = true; $('imp-go').textContent = '匯入中…';
     try {
-      await writeImport(database, M.buildImportWrites(fresh));
+      const writes = M.buildImportWrites(fresh);
+      await writeImport(database, writes);
+      for (const w of writes) if (w.priv && 'dealer' in w.priv) wsPending.set(w.id, w.priv.dealer);
+      queueWholesale();
       dlg.close();
       toast(`已匯入：新增 ${fresh.counts.add} 隻、更新 ${fresh.counts.update} 隻`);
     } catch (err) { fail(err, '匯入'); $('imp-go').disabled = false; $('imp-go').textContent = '確定匯入'; }
@@ -337,7 +403,9 @@ async function openAnimal(id) {
   }
   state.editIsNew = false;
   const found = state.animals.find(a => a.id === id);
-  if (!found && !state.ready.animals) { $('view-animal').innerHTML = '<div class="content"><p class="empty">載入中…</p></div>'; document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'view-animal'; }); setTimeout(() => { if (state.view === 'animal' && !state.edit) openAnimal(id); }, 400); return; }
+  // An animal saved a moment ago may not be in the list yet: wait for it instead of showing 找不到.
+  if (!found && (!state.ready.animals || state.justCreated === id)) { $('view-animal').innerHTML = '<div class="content"><p class="empty">載入中…</p></div>'; document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'view-animal'; }); setTimeout(() => { if (state.view === 'animal' && !state.edit) openAnimal(id); }, 400); return; }
+  state.justCreated = '';
   if (!found) { $('view-animal').innerHTML = head('找不到這隻個體', '可能已經被刪掉了。', '<a href="#animals" class="btn btn-line">回個體管理</a>'); document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== 'view-animal'; }); return; }
   state.edit = JSON.parse(JSON.stringify(found));
   state.edit.photos = M.normalizePhotos(state.edit.photos);
@@ -405,7 +473,7 @@ ${recRows.length ? '' : '<p class="empty">這個類別還沒有紀錄。</p>'}
 <div class="pbody" style="display:flex;flex-direction:column;gap:16px">
 <div class="fld"><label for="a-status">狀態</label><select id="a-status" class="sel" data-k="status">${options(STATUS, a.status)}</select></div>
 <div class="fld"><span class="lgd">前台顯示</span>${canWeb ? `<div>${sw(a.web, '前台顯示', 'data-toggle="web"')}</div>` : `<p class="hint">${a.status === 'q' ? '檢疫中的個體不會出現在前台。改成「現貨」後才能打開。' : '已售出的個體不會出現在前台。'}</p>`}</div>
-<div class="fld"><span class="lgd">批發預覽表</span><div>${sw(a.wholesale, '顯示在首頁批發預覽表', 'data-toggle="wholesale"')}</div><p class="hint">前台顯示時，也列在首頁「批發報價（預覽）」，只列編號和規格，不顯示價格。</p></div>
+<div class="fld"><span class="lgd">開放批發</span><div>${sw(a.wholesale, '開放批發', 'data-toggle="wholesale"')}</div><p class="hint">打開後，開通的店家登入官網，會在價目表看到這隻和上面的店家價（檢疫中、前台沒顯示的也看得到，賣掉就自動拿掉）。前台也顯示的話，沒登入的人在首頁「可批發的個體」看得到編號和規格，看不到價格。</p></div>
 ${fld('retail', '零售價（新台幣）', a.retail, { ph: '空白會顯示「私訊詢價」', mode: 'numeric' })}
 ${fld('dealer', '店家價（新台幣）', p.dealer, { priv: true, mode: 'numeric', hint: '只有後台看得到。' })}
 </div></section>
@@ -480,13 +548,17 @@ async function saveAnimal(btn) {
   try {
     if (state.editIsNew) {
       await createAnimal(database, checked.id, checked.pub, checked.priv);
+      wsPending.set(checked.id, checked.priv.dealer); queueWholesale();
       state.dirty = false;
       toast(`已新增 ${checked.pub.code}`);
       state.editIsNew = false;
+      state.justCreated = checked.id;
       location.hash = 'animal/' + encodeURIComponent(checked.id);
     } else {
-      await save(database, COL.animals, state.edit.id, checked.pub);
+      // 先存私人資料（批發價）再存公開資料：別的分頁看到個體改了去讀批發價時，一定讀到新的
       await save(database, COL.animalsPrivate, state.edit.id, checked.priv);
+      await save(database, COL.animals, state.edit.id, checked.pub);
+      wsPending.set(state.edit.id, checked.priv.dealer); queueWholesale();
       state.dirty = false;
       toast(`已儲存 ${checked.pub.code}`);
       state.edit = { ...state.edit, ...checked.pub };
@@ -595,10 +667,10 @@ function renderShops() {
 <section class="panel" aria-label="店家清單">
 ${tabsBar(tabs, state.shTab, 'data-shtab', '依狀態篩選')}
 <div class="tbox"><table class="t"><thead><tr><th scope="col">店名</th><th scope="col">聯絡人</th><th scope="col">地區</th><th scope="col">主要經營</th><th scope="col">申請日期</th><th scope="col">狀態</th><th scope="col">操作</th></tr></thead>
-<tbody>${rows.map(s => `<tr${sel?.id === s.id ? ' class="sel"' : ''}><th scope="row"><a class="tlink" href="#shops/${encodeURIComponent(s.id)}">${esc(s.name)}</a></th><td>${esc(s.person)}</td><td>${esc(s.city)}</td><td class="wrap">${esc(s.kinds)}</td><td>${esc(s.appliedAt)}</td><td>${pill(M.SHOP_STATUS, s.status)}</td>
+<tbody>${rows.map(s => `<tr${sel?.id === s.id ? ' class="sel"' : ''}><th scope="row"><a class="tlink" href="#shops/${encodeURIComponent(s.id)}">${esc(s.name)}</a></th><td>${esc(s.person)}</td><td>${esc(s.city)}</td><td class="wrap">${esc(s.kinds)}</td><td>${esc(s.appliedAt)}</td><td>${pill(M.SHOP_STATUS, s.status)}${s.status === 'approved' && !normEmail(s.login) ? '<span class="cellsub" style="display:block">沒有登入信箱</span>' : ''}</td>
 <td><div class="acts">${s.status === 'pending' ? `<button type="button" class="btn btn-red" data-shop-act="approve" data-id="${esc(s.id)}">通過<span class="sr"> ${esc(s.name)}</span></button><button type="button" class="btn btn-line" data-reject-row="${esc(s.id)}">退回<span class="sr"> ${esc(s.name)}</span></button>` : ''}${s.status === 'rejected' ? `<button type="button" class="btn btn-line" data-shop-act="reopen" data-id="${esc(s.id)}">重新審核<span class="sr"> ${esc(s.name)}</span></button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>
 ${rows.length ? '' : `<p class="empty">${state.ready.shops ? '這個狀態沒有店家。' : '載入中…'}</p>`}
-<div class="lbar"><span>顯示 ${rows.length} 家</span><span>前台的店家申請表在下一階段上線，現在可以先手動新增。</span></div>
+<div class="lbar"><span>顯示 ${rows.length} 家</span><span>店家在官網填的申請會出現在「待審核」，也可以按「新增店家」手動建。</span></div>
 </section>
 ${sel ? shopDetail(sel) : (state.shSel && state.ready.shops ? '<section class="panel" id="detail-panel"><div class="pbody"><p class="empty">找不到這家店，可能已經被刪掉了。</p></div></section>' : '')}
 </div>`;
@@ -606,19 +678,31 @@ ${sel ? shopDetail(sel) : (state.shSel && state.ready.shops ? '<section class="p
 function shopDetail(s) {
   const row = (label, value) => `<div><dt>${label}</dt><dd>${value ? esc(value) : '<span class="cellsub">未填</span>'}</dd></div>`;
   return `<section class="panel" aria-labelledby="h-shop" id="detail-panel">
-<div class="panel-h"><div><h2 id="h-shop" class="h2">申請資料：${esc(s.name)}</h2><p class="pnote">${s.appliedAt ? esc(s.appliedAt) + ' 申請' : ''}${s.source === 'manual' ? '・後台手動新增' : ''}</p></div>${pill(M.SHOP_STATUS, s.status)}</div>
+<div class="panel-h"><div><h2 id="h-shop" class="h2">申請資料：${esc(s.name)}</h2><p class="pnote">${s.appliedAt ? esc(s.appliedAt) + ' 申請' : ''}${s.source === 'manual' ? '・後台手動新增' : s.source === 'form' ? '・官網申請表' : ''}</p></div>${pill(M.SHOP_STATUS, s.status)}</div>
 <div class="pbody"><div class="cols"><div class="col-main"><dl class="dl">
-${row('店名', s.name)}${row('聯絡人', s.person)}${row('電話', s.phone)}${row('LINE ID', s.line)}${row('Email', s.email)}${row('統一編號', s.taxId)}
+${row('店名', s.name)}${row('聯絡人', s.person)}${row('電話', s.phone)}${row('LINE ID', s.line)}${row('Email', s.email)}${row('登入用 Google 信箱', s.login)}${row('統一編號', s.taxId)}
 ${row('營業登記或許可證字號', s.license)}${row('店家地址', [s.city, s.address].filter(Boolean).join(' '))}${row('主要經營', s.kinds)}${row('想找的品種或其他需求', s.need)}
 ${s.reviewedAt ? row('審核日期', s.reviewedAt) : ''}
 </dl></div>
 <div class="col-side" style="gap:12px">
 ${s.status === 'pending' ? (state.shRejecting ? `<div class="fld"><label for="sh-reason">退回原因（店家會看到）</label><textarea id="sh-reason" class="inp" rows="3" placeholder="例如：沒有附營業登記或許可證字號"></textarea></div><p class="err" id="sh-err" role="alert"></p><div class="acts"><button type="button" class="btn btn-red" data-shop-act="reject" data-id="${esc(s.id)}">確定退回</button><button type="button" class="btn btn-line" data-reject-cancel>取消</button></div>`
     : `<p class="pnote" style="font-size:14px">確認是實體店家、資料齊全再通過。</p><div class="acts"><button type="button" class="btn btn-red" data-shop-act="approve" data-id="${esc(s.id)}">通過</button><button type="button" class="btn btn-line" data-reject-start>退回</button></div>`) : ''}
-${s.status === 'approved' ? '<p class="note-ok">已通過。店家登入看批發價的功能做好後，這家店就能登入。</p>' : ''}
+${s.status === 'approved' ? accessNote(s) + (state.shRejecting ? `<div class="fld"><label for="sh-reason">停用原因（只有後台看得到）</label><textarea id="sh-reason" class="inp" rows="3" placeholder="例如：店家說不再進貨"></textarea></div><p class="err" id="sh-err" role="alert"></p><div class="acts"><button type="button" class="btn btn-red" data-shop-act="stop" data-id="${esc(s.id)}">確定停用</button><button type="button" class="btn btn-line" data-reject-cancel>取消</button></div>`
+    : `<div class="acts"><button type="button" class="btn btn-line" data-reject-start>停用</button></div>`) : ''}
+${s.status === 'stopped' ? `<p class="note-bad">已停用，店家不能登入看批發價。停用原因：${esc(s.reason || '（沒有填）')}</p><div class="acts"><button type="button" class="btn btn-line" data-shop-act="resume" data-id="${esc(s.id)}">重新開通</button></div>` : ''}
 ${s.status === 'rejected' ? `<p class="note-bad">退回原因：${esc(s.reason || '（沒有填）')}</p><div class="acts"><button type="button" class="btn btn-line" data-shop-act="reopen" data-id="${esc(s.id)}">重新審核</button></div>` : ''}
 <div class="acts"><button type="button" class="btn btn-quiet" data-shop-edit="${esc(s.id)}">編輯資料</button></div>
 </div></div></div></section>`;
+}
+// 已通過的店家：能不能登入看批發價（T-0070）。
+function accessNote(s) {
+  const login = normEmail(s.login);
+  if (!login) return '<p class="note-bad">已通過，但還沒有登入信箱。按「編輯資料」填上店家的 Google 信箱，店家才能登入看批發價。</p>';
+  const dup = M.planDealers(state.shops, state.dealers).dup.find(d => d.shopId === s.id);
+  if (dup) return `<p class="note-bad">這個登入信箱（${esc(login)}）已經給「${esc(state.shops.find(x => x.id === dup.owner)?.name || dup.owner)}」用了，這家店還不能登入。請換一個信箱。</p>`;
+  if (state.dealerError) return `<p class="note-bad">店家登入還沒開通：資料庫規則還沒更新，或讀取失敗（${esc(state.dealerError)}）。規則發布後重新整理這一頁。</p>`;
+  if (state.dealers.some(d => d.id === login && d.shopId === s.id)) return `<p class="note-ok">已開通。店家用 <b>${esc(login)}</b> 的 Google 帳號登入官網，就看得到批發價。</p>`;
+  return `<p class="pnote">正在開通 ${esc(login)}…</p>`;
 }
 $('view-shops').addEventListener('click', async e => {
   const t = e.target;
@@ -657,6 +741,7 @@ function openShop(item) {
 <div class="form">
 ${f('name', '店名', s.name, { full: true })}${f('person', '聯絡人', s.person)}${f('phone', '電話', s.phone, { type: 'tel' })}
 ${f('line', 'LINE ID', s.line)}${f('email', 'Email', s.email, { type: 'email' })}${f('taxId', '統一編號', s.taxId, { ph: '8 位數字' })}${f('license', '營業登記或許可證字號', s.license)}
+${f('login', '登入用 Google 信箱（店家用這個帳號登入看批發價）', s.login, { type: 'email', full: true, ph: '通過時沒填，會先用上面的 Email' })}
 ${f('city', '縣市', s.city, { ph: '例如 台中市' })}${f('address', '地址', s.address)}${f('kinds', '主要經營', s.kinds, { full: true, ph: '例如 球蟒、守宮、爬蟲用品' })}
 ${f('need', '想找的品種或其他需求', s.need, { full: true, area: true })}
 ${f('appliedAt', '申請日期', s.appliedAt, { type: 'date' })}
@@ -675,7 +760,7 @@ ${item ? '' : `<div class="fld"><label for="sh-status">狀態</label><select id=
   };
   $('shd-save').onclick = async () => {
     const input = { ...s };
-    for (const k of ['name', 'person', 'phone', 'line', 'email', 'taxId', 'license', 'city', 'address', 'kinds', 'need', 'appliedAt']) input[k] = $('sh-' + k).value;
+    for (const k of ['name', 'person', 'phone', 'line', 'email', 'login', 'taxId', 'license', 'city', 'address', 'kinds', 'need', 'appliedAt']) input[k] = $('sh-' + k).value;
     if (!item) {
       input.status = $('sh-status').value;
       input.source = 'manual';
@@ -865,10 +950,10 @@ ${f('notice', '公告列文字', s.notice, { hint: '顯示在最上面的紅色�
 <div class="acts"><button type="button" class="btn btn-line" data-cover>換封面照片</button>${s.coverUrl ? '<button type="button" class="btn btn-quiet" data-cover-reset>改回預設封面</button>' : ''}</div><p class="hint">建議用橫的照片，寬 1800 像素以上。換完要按「儲存設定」。</p></div>
 <div class="fld"><label for="s-latest">「最新到貨」顯示幾隻</label><select id="s-latest" class="sel" data-set="latest">${[4, 8, 12].map(n => `<option value="${n}"${Number(s.latest) === n ? ' selected' : ''}>${n} 隻</option>`).join('')}</select></div>
 </div></section>
-<section class="panel" aria-labelledby="h-ship"><div class="panel-h"><h2 id="h-ship" class="h2">寄送和付款</h2><p class="pnote">會顯示在「購買須知」頁（下一階段上線）。</p></div>
+<section class="panel" aria-labelledby="h-ship"><div class="panel-h"><h2 id="h-ship" class="h2">寄送和付款</h2><p class="pnote">會顯示在前台的「購買須知」。關掉的方式不會出現。</p></div>
 <div class="pbody" style="display:flex;flex-direction:column;gap:16px">
 <div class="fld"><span class="lgd">寄送方式</span><ul class="swlist">${swi('ship', 'home', '宅配（活體專車）')}${swi('ship', 'pickup', '門市自取')}${swi('ship', 'far', '外島寄送')}</ul></div>
-<div class="form">${f('fee', '運費說明', s.fee)}${f('claim', '到貨有狀況，要在多久內聯絡', s.claim)}</div>
+<div class="form">${f('fee', '運費說明', s.fee, { ph: '例如：本島 250 元，滿 3,000 元免運', hint: '空白的話，前台寫「運費請用 LINE 詢問」。英文、日文版也顯示這段中文。' })}${f('claim', '到貨有狀況，要在多久內聯絡', s.claim, { ph: '例如：2 小時', hint: '前台會寫「請在 2 小時內用 LINE 傳影片給我們」，英文、日文版會換成當地說法。空白就寫「請馬上傳」。' })}</div>
 <div class="fld"><span class="lgd">付款方式</span><ul class="swlist">${swi('pay', 'bank', '銀行轉帳')}${swi('pay', 'cash', '門市現金')}</ul></div>
 </div></section>
 </div>
