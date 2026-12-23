@@ -974,23 +974,15 @@ window.printSelectedLabels = () => {
     const raw = String(s?.sex || s?.gender || '').trim().toUpperCase();
     return raw === 'M' ? '公' : raw === 'F' ? '母' : '未填';
   };
-  const birthYear = s => {
-    const direct = String(s?.year || '').match(/(?:19|20)\d{2}/)?.[0];
-    if (direct) return direct;
-    return String(s?.birth || '').match(/(?:19|20)\d{2}/)?.[0] || '';
-  };
-
   const labels = selected.map(s => {
-    const zh = String(s?.nameZh || '').trim();
-    const en = String(s?.nameEn || '').trim();
+    const name = (String(s?.nameZh || '').trim() || String(s?.nameEn || '').trim()).replace(/[（(]\s*(?:公|母|男生|女生|Male|Female|M|F)\s*[）)]\s*$/i, '').trim();
     const code = String(s?.code || '').trim();
-    const year = birthYear(s);
-    const meta = [sexText(s), year ? `${year} 年` : ''].filter(Boolean).join(' ｜ ');
+    const price = effectiveSalePrice(s);
+    const priceText = price === null ? '價格未填' : `NT$${price.toLocaleString('zh-TW')}`;
     return `<section class="label">
       <div class="code">${labelEsc(code || '—')}</div>
-      <div class="zh">${labelEsc(zh || '中文名稱未填')}</div>
-      <div class="en">${labelEsc(en || '')}</div>
-      <div class="meta">${labelEsc(meta)}</div>
+      <div class="zh">${labelEsc(name || '名稱未填')}</div>
+      <div class="meta"><span>${labelEsc(sexText(s))}</span><strong>${labelEsc(priceText)}</strong></div>
     </section>`;
   }).join('');
 
@@ -1004,15 +996,15 @@ window.printSelectedLabels = () => {
     @page { size: 60mm 40mm; margin: 0; }
     * { box-sizing: border-box; }
     html, body { margin:0; padding:0; font-family: Arial, "Noto Sans TC", sans-serif; color:#111; background:#fff; }
-    .label { width:60mm; height:40mm; padding:4mm 4.5mm 3.5mm; page-break-after:always; break-after:page; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-start; }
+    .label { width:60mm; height:40mm; padding:3mm 4mm; page-break-after:always; break-after:page; display:flex; flex-direction:column; }
     .label:last-child { page-break-after:auto; break-after:auto; }
-    .code { font-size:10pt; font-weight:700; letter-spacing:.35px; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:2.3mm; }
-    .zh { font-size:13.5pt; font-weight:800; line-height:1.2; max-height:13mm; overflow:hidden; margin-bottom:1.4mm; }
-    .en { font-size:8.5pt; font-style:italic; line-height:1.2; max-height:8mm; overflow:hidden; margin-bottom:auto; }
-    .meta { font-size:8.5pt; font-weight:700; border-top:.25mm solid #222; padding-top:1.5mm; margin-top:1.4mm; }
+    .code { font-size:10pt; font-weight:700; line-height:1.15; white-space:nowrap; }
+    .zh { font-size:14pt; font-weight:800; line-height:1.15; flex:1; min-height:0; margin:1.5mm 0; overflow-wrap:anywhere; }
+    .meta { font-size:10pt; font-weight:700; border-top:.25mm solid #222; padding-top:1.5mm; display:flex; justify-content:space-between; align-items:baseline; gap:2mm; }
+    .meta strong { font-size:12pt; white-space:nowrap; }
     @media screen { body { background:#ddd; } .label { margin:8px auto; background:white; box-shadow:0 1px 6px rgba(0,0,0,.18); } }
     @media print { body { background:white; } }
-  </style></head><body>${labels}<script>window.onload=()=>{setTimeout(()=>window.print(),150)}<\/script></body></html>`);
+  </style></head><body>${labels}<script>window.onload=async()=>{if(document.fonts)await document.fonts.ready;document.querySelectorAll('.zh').forEach(el=>{let size=14;while((el.scrollHeight>el.clientHeight||el.scrollWidth>el.clientWidth)&&size>3){size-=0.25;el.style.fontSize=size+'pt';}});setTimeout(()=>window.print(),150)}<\/script></body></html>`);
   w.document.close();
 };
 
@@ -3832,3 +3824,4 @@ window.showToast = function showToast(msg) {
   t.textContent = msg; t.style.display = 'block';
   setTimeout(() => { t.style.display = 'none'; }, 3000);
 }
+
