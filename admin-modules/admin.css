@@ -1309,3 +1309,16 @@ html{scrollbar-gutter:stable}
 .ui-dialog-photo{width:min(760px,94vw)}
 .ui-dialog-photo img{display:block;width:100%;max-height:68vh;object-fit:contain;border-radius:8px;background:#f3efe8;margin:0 0 12px}
 .ui-dialog-photo .ui-dialog-msg{margin-bottom:12px;font-size:13px}
+/* T-0075：照片標籤圖視窗（換色條、logo、字的顏色） */
+.im-label-editor [hidden]{display:none!important}
+.im-label-editor img,.im-label-editor canvas{display:block;width:min(100%,60vh);height:auto;max-height:none;aspect-ratio:1/1;object-fit:contain;margin:0 auto 12px;border-radius:8px;background:#f3efe8}
+.im-label-editor canvas{cursor:crosshair}
+.im-le-opts{display:grid;gap:8px;margin:0 0 14px}
+.im-le-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--brown)}
+.im-le-k{min-width:42px;font-weight:700}
+.im-le-row button{min-height:32px;padding:0 12px;border-radius:8px;border:1px solid rgba(181,115,58,.3);background:#fff;color:var(--brown);font-family:inherit;font-size:13px;cursor:pointer;transition:background .15s ease,transform .1s ease}
+.im-le-row button[aria-pressed="true"]{background:var(--brown);border-color:var(--brown);color:var(--copper-pale)}
+.im-le-row button:active{transform:scale(.97)}
+.im-le-swatch{display:inline-block;width:22px;height:22px;border-radius:5px;border:1px solid rgba(0,0,0,.15)}
+.im-le-row small{color:var(--muted);font-size:12px}
+.ui-dialog-btns button:disabled{opacity:.5;cursor:default;transform:none}

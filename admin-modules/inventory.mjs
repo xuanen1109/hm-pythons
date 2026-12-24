@@ -4,8 +4,8 @@ import { createHatchOnce } from './reliability.mjs';
 import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
-import { askConfirm, showAlert, showPhoto } from './ui-dialog.mjs';
-import { withWatermark, withoutWatermark, hasWatermark, canWatermark, MAX_PHOTOS } from './photo-watermark.mjs';
+import { askConfirm, showAlert } from './ui-dialog.mjs';
+import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
@@ -1851,6 +1851,8 @@ window.imRenderDashboard = async () => {
 // 個體照片：陣列（可單張可多張）。親代照片：單張 sireAImg / damBImg
 window._imPhotos = [];      // 個體照片陣列
 window._imLabelImageUrl = ''; // 已存的標籤圖，可直接當個體主圖
+window._imPhotoLabels = []; // T-0075：自動做的標籤圖 {url 標籤圖, src 原圖, strip, logo, text, code, gene}
+window._imPhotoSex = 'U';
 window._imParentImg = { sireAImg:'', damBImg:'' };
 
 // 個體照片：產生 HTML
@@ -1858,7 +1860,7 @@ function imPhotosHtml() {
   const labelUrl=window._imLabelImageUrl||'';
   return `
   <div class="form-group im-form-full">
-    <label class="form-label">個體照片（最多 ${MAX_PHOTOS} 張，第一張是主圖；新上傳的會自動加浮水印，點照片可以放大看官網的樣子）</label>
+    <label class="form-label">個體照片（最多 ${MAX_PHOTOS} 張，第一張是主圖；上傳後會自動做成標籤圖：右邊色條、logo、編號和英文名。點照片可以放大，也能換色條、logo 和字的顏色）</label>
     ${labelUrl?`<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:8px;background:#faf7f2;border:1px solid rgba(181,115,58,.18);border-radius:7px">
       <img loading="lazy" decoding="async" src="${esc(labelUrl)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid rgba(181,115,58,.22)">
       <div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--brown)">🎨 已有標籤圖</div><div style="font-size:10px;color:var(--muted);margin-top:2px">可直接拿這張當個體主圖，不用再下載後重新上傳。</div></div>
@@ -1914,7 +1916,7 @@ function imRenderPhotos() {
       <img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in" draggable="false" loading="lazy" decoding="async" alt="第 ${i+1} 張照片" title="點一下放大，看官網的樣子" onclick="imPreviewPhoto(${i})">
       ${i===0?'<span style="position:absolute;top:0;left:0;background:var(--copper);color:#fff;font-size:9px;padding:1px 5px;border-bottom-right-radius:6px">主圖</span>':`<button type="button" class="im-photo-tag" onclick="imMakeMainPhoto(${i})" title="改成第一張（主圖）">設主圖</button>`}
       <button type="button" onclick="imRemovePhoto(${i})" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:none;background:rgba(0,0,0,0.6);color:#fff;font-size:12px;line-height:1;cursor:pointer">×</button>
-      ${canWatermark(url)?`<button type="button" class="im-photo-wm${hasWatermark(url)?' on':''}" onclick="imTogglePhotoWatermark(${i})" title="${hasWatermark(url)?'有浮水印，點一下拿掉':'沒有浮水印，點一下加上'}">${hasWatermark(url)?'✓ 浮水印':'＋ 浮水印'}</button>`:''}
+      ${imIsLabelPhoto(url)?`<button type="button" class="im-photo-wm on" onclick="imPreviewPhoto(${i})" title="已經是標籤圖，點一下放大，可以換色條、logo 和字的顏色">✓ 標籤圖</button>`:`<button type="button" class="im-photo-wm" onclick="imMakePhotoLabel(${i})" title="這張是原圖，點一下做成標籤圖">＋ 標籤圖</button>`}
     </div>`).join('');
   // 拖曳排序
   let dragIdx = null;
@@ -1935,42 +1937,229 @@ function imRenderPhotos() {
 }
 
 // 上傳個體照片（支援多選）
+// T-0075：每張照片上傳時自動做成標籤圖（右邊色條、logo、編號、英文名），跟「生成標籤圖」同一套畫法。
+// 原圖也一起存起來；之後換色條、logo、字的顏色，或編號、英文名改了，都用原圖重做。
+function imPhotoLabelMeta() {
+  const code = (document.getElementById('im-f-saleId')?.value || '').trim();
+  const gene = labelGeneLine(document.getElementById('im-f-gene')?.value || '', window._imPhotoSex);
+  return { code, gene };
+}
+// 用「生成標籤圖」做的那張也算標籤圖，不要再疊一次
+const imIsLabelPhoto = url => !!labelFor(window._imPhotoLabels, url) || (!!url && url === window._imLabelImageUrl);
+
+function imLoadImage(src) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    if (/^https?:/i.test(src)) im.crossOrigin = 'anonymous'; // Cloudinary 允許跨站讀圖，畫進 canvas 後才能存成新圖
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error('照片載入失敗'));
+    im.src = src;
+  });
+}
+async function imDrawPhotoLabel(img, meta, options) {
+  const canvas = document.createElement('canvas');
+  await labelRenderTo(canvas, img, { ...cleanLabelOptions(options), code: meta.code, gene: meta.gene, sampleMax: 1600 });
+  return canvas;
+}
+async function imUploadLabelCanvas(canvas, code) {
+  const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('無法產生圖片')), 'image/jpeg', 0.92));
+  const safeCode = String(code || 'hm_pythons').replace(/[^0-9A-Za-z_-]+/g, '_');
+  const url = await imUploadToCloudinary(new File([blob], `${safeCode}_labeled.jpg`, { type: 'image/jpeg' }));
+  if (!url) throw new Error('標籤圖上傳失敗');
+  return url;
+}
+// 一張照片：先在瀏覽器畫好標籤圖，再把原圖和標籤圖一起上傳
+async function imAddOnePhoto(file, meta) {
+  const local = URL.createObjectURL(file);
+  try {
+    const canvas = await imLoadImage(local).then(img => imDrawPhotoLabel(img, meta))
+      .catch(e => { console.warn('[T-0075] 標籤圖畫不出來', e); return null; });
+    const [src, url] = await Promise.all([
+      imUploadToCloudinary(file),
+      canvas ? imUploadLabelCanvas(canvas, meta.code).catch(e => { console.warn('[T-0075]', e); return ''; }) : '',
+    ]);
+    if (!src) return null;
+    if (!url) return { url: src, label: null };
+    return { url, label: { url, src, ...cleanLabelOptions(), code: meta.code, gene: meta.gene } };
+  } finally {
+    URL.revokeObjectURL(local);
+  }
+}
 window.imAddPhotos = async (input) => {
   const picked = Array.from(input.files||[]);
   input.value = '';
   if (!picked.length) return;
   const files = picked.slice(0, Math.max(0, MAX_PHOTOS - (window._imPhotos||[]).length));
   if (!files.length) { window.showToast(`❌ 一隻最多 ${MAX_PHOTOS} 張照片，請先移除不要的再上傳`); return; }
+  const meta = imPhotoLabelMeta();
+  if (!meta.code) window.showToast('⚠️ 編號還沒填，標籤圖上先不會有編號；填好再按儲存，會自動補上');
   const status = document.getElementById('im-photos-status');
-  let ok = 0, fail = 0;
+  let ok = 0, fail = 0, plain = 0;
   for (let i=0;i<files.length;i++) {
-    if (status) status.textContent = `上傳中… (${i+1}/${files.length})`;
-    const url = await imUploadToCloudinary(files[i]);
-    // T-0075：新照片預設加浮水印。原圖不動，Cloudinary 送出照片時才疊上。
-    if (url) { window._imPhotos.push(withWatermark(url)); imRenderPhotos(); ok++; }
-    else fail++;
+    if (status) status.textContent = `做標籤圖、上傳中… (${i+1}/${files.length})`;
+    const r = await imAddOnePhoto(files[i], meta);
+    if (!r) { fail++; continue; }
+    window._imPhotos.push(r.url);
+    if (r.label) window._imPhotoLabels.push(r.label); else plain++;
+    imRenderPhotos(); ok++;
   }
   const extra = picked.length - files.length;
-  if (status) status.textContent = (fail ? `⚠️ 成功 ${ok} 張，失敗 ${fail} 張` : '✅ 完成') + (extra ? `；一隻最多 ${MAX_PHOTOS} 張，另外 ${extra} 張沒有上傳` : '');
-  setTimeout(()=>{ if(status) status.textContent=''; }, extra ? 6000 : 3000);
+  if (status) status.textContent = (fail ? `⚠️ 成功 ${ok} 張，失敗 ${fail} 張` : '✅ 完成')
+    + (plain ? `；${plain} 張標籤圖沒做成，先放原圖` : '')
+    + (extra ? `；一隻最多 ${MAX_PHOTOS} 張，另外 ${extra} 張沒有上傳` : '');
+  setTimeout(()=>{ if(status) status.textContent=''; }, (extra || plain) ? 6000 : 3000);
 };
 
+// 儲存前：編號或英文名改過的標籤圖，用原圖重做，官網上的字才會對
+async function imRefreshStaleLabels() {
+  const meta = imPhotoLabelMeta();
+  const stale = (window._imPhotoLabels || []).filter(e => window._imPhotos.includes(e.url) && labelIsStale(e, meta.code, meta.gene));
+  if (!stale.length) return true;
+  let failed = 0;
+  for (let k = 0; k < stale.length; k++) {
+    const e = stale[k];
+    window.showToast(`更新標籤圖上的編號和英文名… (${k+1}/${stale.length})`);
+    try {
+      const url = await imUploadLabelCanvas(await imDrawPhotoLabel(await imLoadImage(e.src), meta, e), meta.code);
+      const idx = window._imPhotos.indexOf(e.url);
+      if (idx >= 0) window._imPhotos[idx] = url;
+      Object.assign(e, { url, code: meta.code, gene: meta.gene });
+    } catch (err) {
+      console.warn('[T-0075] 標籤圖重做失敗', err);
+      failed++;
+    }
+  }
+  imRenderPhotos();
+  if (!failed) return true;
+  return askConfirm(`有 ${failed} 張標籤圖沒更新成功，上面還是舊的編號或英文名。還是要儲存嗎？`, { ok: '還是儲存', cancel: '先不要' });
+}
+
 window.imRemovePhoto = (i) => { window._imPhotos.splice(i,1); imRenderPhotos(); };
-// T-0075：點照片放大，看到的就是官網會顯示的那張；每張可以切換加或不加浮水印；手機不用拖曳也能設主圖。
-window.imPreviewPhoto = (i) => {
+// T-0075：點照片放大，看到的就是官網會顯示的那張。標籤圖可以換色條（點照片取色）、logo 和字的顏色；原圖可以做成標籤圖。
+window.imPreviewPhoto = (i) => imOpenLabelEditor(i, false);
+window.imMakePhotoLabel = (i) => imOpenLabelEditor(i, true);
+const IM_LABEL_CHOICES = {
+  logo: [['auto','自動'],['black','黑'],['white','白'],['gray','灰']],
+  text: [['auto','自動'],['white','白'],['black','黑'],['gray','灰']],
+};
+function imOpenLabelEditor(i, makeNow) {
   const url = window._imPhotos?.[i];
   if (!url) return;
-  const note = hasWatermark(url) ? '官網會顯示這張，已加浮水印。'
-    : canWatermark(url) ? '官網會顯示這張，沒有加浮水印。'
-    : '官網會顯示這張。這張不是放在 Cloudinary 的照片（例如本機測試照片），不會加浮水印。';
-  showPhoto(url, `第 ${i+1} 張${i===0?'（主圖）':''}：${note}`);
-};
-window.imTogglePhotoWatermark = (i) => {
-  const url = window._imPhotos?.[i];
-  if (!canWatermark(url)) return;
-  window._imPhotos[i] = hasWatermark(url) ? withoutWatermark(url) : withWatermark(url);
-  imRenderPhotos();
-};
+  const d = document.createElement('dialog');
+  if (typeof d.showModal !== 'function') { window.open(url, '_blank', 'noopener'); return; }
+  const entry = labelFor(window._imPhotoLabels, url);
+  const manual = !entry && url === window._imLabelImageUrl;
+  const meta = imPhotoLabelMeta();
+  const stale = labelIsStale(entry, meta.code, meta.gene);
+  const st = { ...cleanLabelOptions(entry || {}), img: null, editing: false, dirty: false, busy: false };
+  const name = `第 ${i+1} 張${i===0?'（主圖）':''}`;
+  const row = (key, label, items) => `<div class="im-le-row" data-key="${key}"><span class="im-le-k">${label}</span>${items}</div>`;
+  const choices = list => list.map(([v,t]) => `<button type="button" data-v="${v}">${t}</button>`).join('');
+  d.className = 'ui-dialog ui-dialog-photo im-label-editor';
+  d.innerHTML = `<form method="dialog">
+    <img alt="${esc(name)}" src="${esc(url)}">
+    <canvas hidden title="點照片可以取色，當右邊色條"></canvas>
+    <p class="ui-dialog-msg"></p>
+    <div class="im-le-opts" hidden>
+      ${row('strip', '色條', '<button type="button" data-v="">自動</button><i class="im-le-swatch"></i><small>或直接點照片取色</small>')}
+      ${row('logo', 'Logo', choices(IM_LABEL_CHOICES.logo))}
+      ${row('text', '字', choices(IM_LABEL_CHOICES.text))}
+    </div>
+    <div class="ui-dialog-btns">
+      ${entry ? '<button type="button" class="ui-dialog-cancel" data-act="plain">改回原圖</button>' : ''}
+      <button type="submit" value="close" class="ui-dialog-cancel">關閉</button>
+      ${manual ? '' : `<button type="button" class="ui-dialog-ok" data-act="go">${entry ? '套用' : '做成標籤圖'}</button>`}
+    </div>
+  </form>`;
+  const img = d.querySelector('img'), canvas = d.querySelector('canvas'), msg = d.querySelector('.ui-dialog-msg');
+  const opts = d.querySelector('.im-le-opts'), go = d.querySelector('[data-act="go"]');
+  const say = t => { msg.textContent = `${name}：${t}`; };
+  const sync = () => {
+    opts.querySelectorAll('.im-le-row').forEach(r => r.querySelectorAll('button')
+      .forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === st[r.dataset.key]))));
+    if (go) go.disabled = st.busy || (st.editing && (!st.img || (!!entry && !st.dirty && !stale)));
+  };
+  const render = async () => {
+    if (!st.img) return;
+    const used = await labelRenderTo(canvas, st.img, { ...cleanLabelOptions(st), code: meta.code, gene: meta.gene, sampleMax: 1600 });
+    if (!used) return; // 有更新的一次在畫
+    d.querySelector('.im-le-swatch').style.background = used.strip;
+    img.hidden = true; canvas.hidden = false;
+    sync();
+  };
+  const start = async () => {
+    st.editing = true;
+    opts.hidden = false;
+    if (go) go.textContent = '套用';
+    sync();
+    say('載入原圖中…');
+    try {
+      st.img = await imLoadImage(entry ? entry.src : url);
+      await render();
+      say(!entry ? '這是做好的樣子，按「套用」才會換掉原圖。'
+        : stale ? '編號或英文名改過了，按「套用」換成現在的字（按儲存時也會自動換）。'
+        : '官網會顯示這張標籤圖。可以換色條、logo 和字的顏色，改好按「套用」。');
+    } catch (e) {
+      say('原圖載入失敗，不能重做這張。');
+    }
+    sync();
+  };
+  const apply = async () => {
+    if (st.busy || !st.img) return;
+    st.busy = true; if (go) go.textContent = '上傳中…'; sync();
+    try {
+      const newUrl = await imUploadLabelCanvas(canvas, meta.code);
+      const idx = window._imPhotos.indexOf(url);
+      if (idx < 0) throw new Error('這張照片已經不在清單裡');
+      window._imPhotos[idx] = newUrl;
+      window._imPhotoLabels = window._imPhotoLabels.filter(e => e !== entry)
+        .concat({ url: newUrl, src: entry ? entry.src : url, ...cleanLabelOptions(st), code: meta.code, gene: meta.gene });
+      imRenderPhotos();
+      d.close();
+      window.showToast('✅ 標籤圖換好了，記得按儲存');
+    } catch (e) {
+      st.busy = false; if (go) go.textContent = '套用'; sync();
+      say('上傳失敗：' + (e.message || e));
+    }
+  };
+  d.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    const r = b?.closest('.im-le-row');
+    if (r) { st[r.dataset.key] = b.dataset.v; st.dirty = true; render(); return; }
+    if (e.target === canvas && st.img) {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) * canvas.width / rect.width);
+      const y = Math.floor((e.clientY - rect.top) * canvas.height / rect.height);
+      const px = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
+      st.strip = `rgb(${px[0]},${px[1]},${px[2]})`; st.dirty = true; render();
+      return;
+    }
+    if (b?.dataset.act === 'go') { st.editing ? apply() : start(); return; }
+    if (b?.dataset.act === 'plain') {
+      const idx = window._imPhotos.indexOf(url);
+      if (idx >= 0 && entry) {
+        window._imPhotos[idx] = entry.src;
+        window._imPhotoLabels = window._imPhotoLabels.filter(x => x !== entry);
+        imRenderPhotos();
+        window.showToast('已改回原圖，記得按儲存');
+      }
+      d.close();
+      return;
+    }
+    if (e.target === d) { // 點視窗外面才關；點到視窗邊緣的留白不算
+      const box = d.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) d.close();
+    }
+  });
+  d.addEventListener('close', () => d.remove(), { once: true });
+  say(entry ? '載入原圖中…'
+    : manual ? '這張是用「生成標籤圖」做的。要改請到「編輯個體」按「點擊重新生成標籤圖」。'
+    : '這張是原圖，官網會直接顯示。按「做成標籤圖」會加上右邊色條、logo、編號和英文名。');
+  document.body.append(d);
+  d.showModal();
+  d.querySelector('button[value="close"]').focus();
+  if (entry || (makeNow && !manual)) start();
+}
 window.imMakeMainPhoto = (i) => {
   if (!(i > 0) || !window._imPhotos?.[i]) return;
   window._imPhotos.unshift(window._imPhotos.splice(i, 1)[0]);
@@ -2049,6 +2238,8 @@ window.imOpenForm = async (section, id) => {
   // 初始化照片狀態（公/母蛇用）
   if (section === 'males' || section === 'females') {
     window._imLabelImageUrl = r.labelImageUrl || '';
+    window._imPhotoLabels = Array.isArray(r.photoLabels) ? r.photoLabels.filter(e => e && typeof e.url === 'string').map(e => ({ ...e })) : [];
+    window._imPhotoSex = section === 'males' ? 'M' : 'F';
     window._imPhotos = Array.isArray(r.photos) ? [...r.photos] : (r.imgUrl ? [r.imgUrl] : []);
     // 尚未另外上傳個體照片時，直接沿用已存的標籤圖作為主圖。
     if (!window._imPhotos.length && window._imLabelImageUrl) window._imPhotos = [window._imLabelImageUrl];
@@ -2473,6 +2664,8 @@ window.imAutoFundDelivery = () => {
 window.imSave = async (section, id) => {
   const g = elId => document.getElementById(elId);
   let data = {};
+  // T-0075：編號或英文名改過，先把標籤圖上的字換成新的再存
+  if ((section==='males'||section==='females') && g('im-f-gene')?.value.trim() && !(await imRefreshStaleLabels())) return;
 
   if (section==='males') {
     const gene = g('im-f-gene').value.trim();
@@ -2486,7 +2679,7 @@ window.imSave = async (section, id) => {
       pairCount:parseInt(g('im-f-pairCount').value)||0, note:g('im-f-note').value,
       frozen:g('im-f-frozen')?.value||'',
       nature:g('im-f-nature')?.value||'',
-      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'',
+      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels),
       sireAImg:window._imParentImg?.sireAImg||'', damBImg:window._imParentImg?.damBImg||'' };
   }
   else if (section==='females') {
@@ -2501,7 +2694,7 @@ window.imSave = async (section, id) => {
       pairPri:g('im-f-pairPri')?.value||'', pairAlt:g('im-f-pairAlt')?.value||'', note:g('im-f-note')?.value||'',
       frozen:g('im-f-frozen')?.value||'',
       nature:g('im-f-nature')?.value||'',
-      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'',
+      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels),
       sireAImg:window._imParentImg?.sireAImg||'', damBImg:window._imParentImg?.damBImg||'' };
   }
   else if (section==='sales') {
@@ -3056,16 +3249,20 @@ window.labelRedraw = () => {
   );
 };
 
-function getSelectedLogoSrc() {
-  const sel = document.querySelector('input[name="label-logo"]:checked');
-  if (sel?.value === 'black') return LABEL_LOGO_BLACK;
-  if (sel?.value === 'white') return LABEL_LOGO_WHITE;
-  return LABEL_LOGO_GRAY;
+// T-0075：標籤圖的畫法抽成 labelRenderTo，「生成標籤圖」和照片自動做標籤圖共用，兩邊樣子一模一樣。
+const LABEL_LOGO_URLS = { black: LABEL_LOGO_BLACK, white: LABEL_LOGO_WHITE, gray: LABEL_LOGO_GRAY };
+const _labelLogoImgs = {};
+function labelLogoImage(kind) {
+  const src = LABEL_LOGO_URLS[kind] || LABEL_LOGO_GRAY;
+  return _labelLogoImgs[src] ||= new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => { delete _labelLogoImgs[src]; reject(new Error('logo 載入失敗')); };
+    im.src = src;
+  });
 }
 
-function getSelectedTextColor(ctx, SIZE) {
-  const sel = document.querySelector('input[name="label-text"]:checked');
-  const v = sel?.value || 'auto';
+function labelTextColorsFor(ctx, SIZE, v) {
   if (v === 'white') return { main: 'rgba(255,255,255,0.95)', sub: 'rgba(220,220,220,0.85)' };
   if (v === 'black') return { main: 'rgba(20,10,5,0.92)', sub: 'rgba(50,35,15,0.80)' };
   if (v === 'gray')  return { main: 'rgba(140,140,140,0.95)', sub: 'rgba(120,120,120,0.85)' };
@@ -3084,12 +3281,28 @@ function getSelectedTextColor(ctx, SIZE) {
     : { main: 'rgba(20,10,5,0.92)',     sub: 'rgba(50,35,15,0.80)' };
 }
 
-function labelDraw(img, code, gene) {
-  const canvas = document.getElementById('label-canvas');
-  const placeholder = document.getElementById('label-canvas-placeholder');
-  canvas.style.display = 'block';
-  if (placeholder) placeholder.style.display = 'none';
+// 色條自動取色：「生成標籤圖」照舊用整張原圖；自動做標籤圖時先縮到 sampleMax 再取，手機上比較快
+function labelAutoStrip(img, sampleMax = Infinity) {
+  const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+  const k = Math.min(1, sampleMax / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  const sc = document.createElement('canvas');
+  sc.width = w; sc.height = h;
+  const sCtx = sc.getContext('2d', { willReadFrequently: true });
+  sCtx.drawImage(img, 0, 0, w, h);
+  return getSnakeBodyColor(sCtx, w, h);
+}
 
+function labelAreaBrightness(ctx, x, y, w, h) {
+  const d = ctx.getImageData(x, y, w, h).data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i+1] + d[i+2]) / 3;
+  return sum / (d.length / 4);
+}
+
+// 畫一張標籤圖：正方形照片（從下面裁）＋右邊色條＋左下 logo＋編號＋英文名
+async function labelRenderTo(canvas, img, { code = '', gene = '', strip = '', logo = 'gray', text = 'auto', sampleMax = Infinity } = {}) {
+  const seq = canvas._labelSeq = (canvas._labelSeq || 0) + 1;
   const SIZE = 1200;
   const REF = 1280;
   const STRIP_W = Math.round(SIZE * (47/REF));
@@ -3106,61 +3319,58 @@ function labelDraw(img, code, gene) {
   const ctx = canvas.getContext('2d');
 
   // 1. Draw snake photo (square crop from bottom)
-  const srcW = img.width, srcH = img.height;
+  const srcW = img.naturalWidth || img.width, srcH = img.naturalHeight || img.height;
   const srcSize = Math.min(srcW, srcH);
   const srcX = (srcW - srcSize) / 2;
   const srcY = srcH - srcSize; // bottom crop
   ctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, SIZE, SIZE);
 
-  // 2. Extract snake body color for strip
-  const sc = document.createElement('canvas');
-  sc.width = srcW; sc.height = srcH;
-  const sCtx = sc.getContext('2d');
-  sCtx.drawImage(img, 0, 0);
-  const autoColor = getSnakeBodyColor(sCtx, srcW, srcH);
-  const stripColor = _labelStripColor || autoColor;
-
-  // 3. Draw color strip（手動取色優先，否則自動）
+  // 2–3. Color strip（手動取色優先，否則自動）
+  const stripColor = strip || labelAutoStrip(img, sampleMax);
   ctx.fillStyle = stripColor;
   ctx.fillRect(STRIP_X, 0, STRIP_W, SIZE);
 
-  // 4. Logo
-  const logo = new Image();
-  logo.onload = () => {
-    const sel = document.querySelector('input[name="label-logo"]:checked')?.value || 'gray';
-    if (sel === 'black' || sel === 'white') {
-      // 黑色和白色直接畫
-      ctx.drawImage(logo, LX, LY, LS, LS);
-    } else {
-      // 白色/灰色：alpha 全設 255 確保清晰
-      const lc = document.createElement('canvas');
-      lc.width = LS; lc.height = LS;
-      const lCtx = lc.getContext('2d');
-      lCtx.drawImage(logo, 0, 0, LS, LS);
-      const logoData = lCtx.getImageData(0, 0, LS, LS);
-      const d = logoData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i+3] > 10) {
-          if (sel === 'white') { d[i]=255; d[i+1]=255; d[i+2]=255; }
-          d[i+3] = 255;
-        } else {
-          d[i+3] = 0;
-        }
-      }
-      lCtx.putImageData(logoData, 0, 0);
-      ctx.drawImage(lc, LX, LY, LS, LS);
-    }
+  // 4. Logo（自動：logo 那一塊偏暗用灰色，偏亮用黑色）
+  const kind = logo === 'auto' ? autoLogoFor(labelAreaBrightness(ctx, LX, LY, LS, LS)) : (LABEL_LOGO_URLS[logo] ? logo : 'gray');
+  const logoImg = await labelLogoImage(kind);
+  if (canvas._labelSeq !== seq) return null; // 已經有新的一次在畫
+  if (kind === 'black' || kind === 'white') {
+    // 黑色和白色直接畫
+    ctx.drawImage(logoImg, LX, LY, LS, LS);
+  } else {
+    // 灰色：alpha 全設 255 確保清晰
+    const lc = document.createElement('canvas');
+    lc.width = LS; lc.height = LS;
+    const lCtx = lc.getContext('2d');
+    lCtx.drawImage(logoImg, 0, 0, LS, LS);
+    const logoData = lCtx.getImageData(0, 0, LS, LS);
+    const d = logoData.data;
+    for (let i = 0; i < d.length; i += 4) d[i+3] = d[i+3] > 10 ? 255 : 0;
+    lCtx.putImageData(logoData, 0, 0);
+    ctx.drawImage(lc, LX, LY, LS, LS);
+  }
 
-    // 5. Text
-    const colors = getSelectedTextColor(ctx, SIZE);
-    ctx.font = `bold ${FONT_SIZE}px "Courier New", monospace`;
-    ctx.fillStyle = colors.main;
-    ctx.fillText(code, TX, TY);
-    ctx.font = `${Math.round(FONT_SIZE*0.85)}px Arial, sans-serif`;
-    ctx.fillStyle = colors.sub;
-    ctx.fillText(gene, TX, TY + Math.round(FONT_SIZE * 1.2));
-  };
-  logo.src = getSelectedLogoSrc();
+  // 5. Text
+  const colors = labelTextColorsFor(ctx, SIZE, text);
+  ctx.font = `bold ${FONT_SIZE}px "Courier New", monospace`;
+  ctx.fillStyle = colors.main;
+  ctx.fillText(code, TX, TY);
+  ctx.font = `${Math.round(FONT_SIZE*0.85)}px Arial, sans-serif`;
+  ctx.fillStyle = colors.sub;
+  ctx.fillText(gene, TX, TY + Math.round(FONT_SIZE * 1.2));
+  return { strip: stripColor, logo: kind, text };
+}
+
+function labelDraw(img, code, gene) {
+  const canvas = document.getElementById('label-canvas');
+  const placeholder = document.getElementById('label-canvas-placeholder');
+  canvas.style.display = 'block';
+  if (placeholder) placeholder.style.display = 'none';
+  labelRenderTo(canvas, img, {
+    code, gene, strip: _labelStripColor || '',
+    logo: document.querySelector('input[name="label-logo"]:checked')?.value || 'gray',
+    text: document.querySelector('input[name="label-text"]:checked')?.value || 'auto',
+  }).catch(e => { console.error('[labelDraw]', e); window.showToast('❌ 標籤圖畫不出來：' + (e.message || e)); });
 }
 
 function getSnakeBodyColor(ctx, w, h) {
@@ -3314,7 +3524,8 @@ async function imDcSyncSalesFromMaster(master){
   if(!code)return 0;
   // T-0075：官網鏡像是從快取找主檔照片；先換成剛存的照片，鏡像才不會拿到舊的
   const cached=imDcMasterByCode(code);
-  if(cached&&Array.isArray(master.photos)) Object.assign(cached,{photos:[...master.photos],imgUrl:master.imgUrl||''});
+  if(cached&&Array.isArray(master.photos)) Object.assign(cached,{photos:[...master.photos],imgUrl:master.imgUrl||'',
+    ...(Array.isArray(master.photoLabels)?{photoLabels:master.photoLabels.map(e=>({...e}))}:{})});
   const snap=await getDocs(query(collection(db2,COL.sales),where('saleId','==',code)));
   let count=0;
   for(const d of snap.docs){

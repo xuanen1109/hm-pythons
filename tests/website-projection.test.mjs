@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { createOfflineSDK, previewFixtures } from '../admin-modules/offline-store.mjs';
 import { readSaleQuote, saveCatalogSale } from '../admin-modules/sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from '../admin-modules/website-projection.mjs';
-import { MAX_PHOTOS } from '../admin-modules/photo-watermark.mjs';
+import { MAX_PHOTOS } from '../admin-modules/photo-label.mjs';
 
 const inventory = await fs.readFile(new URL('../admin-modules/inventory.mjs', import.meta.url), 'utf8');
 // Exercise the actual browser integration, including discovery and projection fields.
