@@ -1282,7 +1282,8 @@ html{scrollbar-gutter:stable}
 .submit-btn:active,.modal-option:active{transform:scale(.985)}
 
 /* T-0074 後台自己的確認視窗（ui-dialog.mjs，取代瀏覽器的 confirm／alert） */
-.ui-dialog{border:none;border-radius:14px;padding:22px 22px 16px;width:min(420px,92vw);box-shadow:0 24px 70px rgba(36,17,10,.28);color:var(--brown);font-family:'Noto Sans TC',sans-serif}
+/* 後台的 * { margin:0 } 會把 <dialog> 原本的置中拿掉，這裡補回來 */
+.ui-dialog{margin:auto;max-height:calc(100vh - 32px);overflow:auto;border:none;border-radius:14px;padding:22px 22px 16px;width:min(420px,92vw);box-shadow:0 24px 70px rgba(36,17,10,.28);color:var(--brown);font-family:'Noto Sans TC',sans-serif}
 .ui-dialog::backdrop{background:rgba(30,18,12,.48);backdrop-filter:blur(3px)}
 .ui-dialog-msg{margin:0 0 18px;font-size:14px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere;max-height:60vh;overflow:auto}
 .ui-dialog-btns{display:flex;justify-content:flex-end;gap:10px}
