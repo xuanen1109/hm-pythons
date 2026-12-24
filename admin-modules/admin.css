@@ -1261,3 +1261,40 @@ body:has(#admin-environment-banner) .navbar { top:var(--admin-preview-offset,44p
   .sales-case-facts { column-gap:14px; }
   .sale-form-section { padding:12px; }
 }
+
+/* T-0074 手感：視窗淡入淡出、按鈕按下有回饋、切頁不左右跳。
+   系統開「減少動態」時，上面 prefers-reduced-motion 那條會把時間縮到 0；
+   不支援 @starting-style 的舊瀏覽器照舊直接出現、直接消失。 */
+html{scrollbar-gutter:stable}
+.modal-overlay,.im-modal-overlay{transition:opacity .16s ease,display .16s allow-discrete}
+.modal-overlay:not(.show):not([style*="display"]),.im-modal-overlay:not(.show):not([style*="display"]){opacity:0;pointer-events:none}
+.modal-overlay .modal,.im-modal-overlay .im-modal{transition:transform .18s ease}
+.modal-overlay:not(.show) .modal,.im-modal-overlay:not(.show) .im-modal{transform:translateY(10px) scale(.985)}
+@starting-style{
+  .modal-overlay.show,.im-modal-overlay.show{opacity:0}
+  .modal-overlay.show .modal,.im-modal-overlay.show .im-modal{transform:translateY(10px) scale(.985)}
+}
+#home-crop-overlay .modal{transform:none!important;transition:none}
+.toast{animation:uiToastIn .2s ease-out}
+@keyframes uiToastIn{from{opacity:0}to{opacity:1}}
+.action-btn,.btn-small,.modal-option,.modal-save,.im-btn,.im-btn-cancel{transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .1s ease}
+.action-btn:active,.btn-small:active,.modal-save:active,.im-btn:active,.im-btn-cancel:active{transform:scale(.97)}
+.submit-btn:active,.modal-option:active{transform:scale(.985)}
+
+/* T-0074 後台自己的確認視窗（ui-dialog.mjs，取代瀏覽器的 confirm／alert） */
+.ui-dialog{border:none;border-radius:14px;padding:22px 22px 16px;width:min(420px,92vw);box-shadow:0 24px 70px rgba(36,17,10,.28);color:var(--brown);font-family:'Noto Sans TC',sans-serif}
+.ui-dialog::backdrop{background:rgba(30,18,12,.48);backdrop-filter:blur(3px)}
+.ui-dialog-msg{margin:0 0 18px;font-size:14px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere;max-height:60vh;overflow:auto}
+.ui-dialog-btns{display:flex;justify-content:flex-end;gap:10px}
+.ui-dialog-btns button{min-height:40px;padding:0 18px;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s ease,transform .1s ease}
+.ui-dialog-cancel{background:#fff;border:1px solid rgba(181,115,58,.3);color:var(--brown)}
+.ui-dialog-cancel:hover{background:#faf5ee}
+.ui-dialog-ok{background:var(--brown);border:1px solid var(--brown);color:var(--copper-pale)}
+.ui-dialog-ok:hover{background:#6B3020}
+.ui-dialog.danger .ui-dialog-ok{background:var(--red);border-color:var(--red);color:#fff}
+.ui-dialog-btns button:active{transform:scale(.97)}
+.ui-dialog-btns button:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+.ui-dialog[open]{animation:uiDialogIn .16s ease-out}
+.ui-dialog[open]::backdrop{animation:uiFadeIn .16s ease-out}
+@keyframes uiDialogIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes uiFadeIn{from{opacity:0}to{opacity:1}}

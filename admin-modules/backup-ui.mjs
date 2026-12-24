@@ -1,6 +1,7 @@
 import * as sdk from './firebase-bridge.mjs';
 import { IS_PREVIEW } from './environment.mjs';
 import { captureBackup, parseBackup, restoreWithBackup } from './backup-restore.mjs';
+import { askConfirm } from './ui-dialog.mjs';
 export function installBackupUI(db, afterRestore) {
   let entries = null, backup = null, busy = false;
   const byId = id => document.getElementById(id);
@@ -33,7 +34,7 @@ export function installBackupUI(db, afterRestore) {
   });
   window.imRunSeed = async () => {
     if (busy || !entries || !backup || !byId('im-backup-confirmed').checked) return;
-    if (!confirm(`確定合併還原 ${entries.length} 筆文件？\n同ID文件將以備份內容取代；備份外的現有文件不會刪除。\n${IS_PREVIEW ? '目前為離線測試資料。' : '目前為正式資料。'}`)) return;
+    if (!await askConfirm(`確定合併還原 ${entries.length} 筆文件？\n同ID文件將以備份內容取代；備份外的現有文件不會刪除。\n${IS_PREVIEW ? '目前為離線測試資料。' : '目前為正式資料。'}`)) return;
     busy = true; update();
     try {
       const count = await restoreWithBackup({ sdk, db, entries, backup, confirmed: true });

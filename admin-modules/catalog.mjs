@@ -3,6 +3,7 @@ import { IS_PREVIEW } from './environment.mjs';
 import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings, saveQuickPrice, restoreOriginalPrices } from './reliability.mjs';
 import { readSaleQuote, saveCatalogSale, saleMoney, effectiveSalePrice } from './sale-pricing.mjs';
 import { websiteStateToken } from './website-projection.mjs';
+import { askConfirm } from './ui-dialog.mjs';
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, orderBy, runTransaction, serverTimestamp } from "./firebase-bridge.mjs";
@@ -2634,7 +2635,7 @@ window.deleteBreedingGroup = async (id) => {
   const female = allSnakes.find(s => String(s.id) === String(g.femaleId));
   const name = `${male?.nameZh || male?.morph || '公蛇'} × ${female?.nameZh || female?.morph || '母蛇'}`;
 
-  if (!confirm(`確定解除繁殖組「${name}」嗎？\n只解除組合，不會刪除任何個體。`)) return;
+  if (!await askConfirm(`確定解除繁殖組「${name}」嗎？\n只解除組合，不會刪除任何個體。`)) return;
 
   const rows = bgLoadLocalPairs().filter(x => {
     const rowId = x.id || [String(x.maleId), String(x.femaleId)].sort().join('|');
@@ -2870,7 +2871,7 @@ window.saveAutoMarkdownConfig = async function() {
 };
 
 window.runAutoMarkdownNow = async function() {
-  if (!confirm('確定立即隨機挑選待售個體並永久降價？這次修改不會自動恢復。')) return;
+  if (!await askConfirm('確定立即隨機挑選待售個體並永久降價？這次修改不會自動恢復。')) return;
   await loadAutoMarkdownConfig(true);
   // 先讀畫面上的參數，方便測試尚未另外按儲存的設定
   const minPct = Math.max(1, Math.min(90, Number(document.getElementById('amd-min-pct')?.value || autoMarkdownConfig.minPct)));
@@ -3648,7 +3649,7 @@ window.fabulousDeleteSelectedVersion=async function(){
   if(!id){window.showToast?.('請先選擇一個版本');return;}
   const v=fabulousVersions.find(x=>x.id===id);
   const name=v?.versionName||id;
-  if(!confirm(`確定刪除版本「${name}」？`)) return;
+  if(!await askConfirm(`確定刪除版本「${name}」？`)) return;
   try{
     await deleteDoc(doc(db,'im_cost_params',id));
     await fabulousRefreshVersions();
