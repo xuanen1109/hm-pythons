@@ -4,7 +4,8 @@ import { createHatchOnce } from './reliability.mjs';
 import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
-import { askConfirm, showAlert } from './ui-dialog.mjs';
+import { askConfirm, showAlert, showPhoto } from './ui-dialog.mjs';
+import { withWatermark, withoutWatermark, hasWatermark, canWatermark, MAX_PHOTOS } from './photo-watermark.mjs';
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
@@ -1857,7 +1858,7 @@ function imPhotosHtml() {
   const labelUrl=window._imLabelImageUrl||'';
   return `
   <div class="form-group im-form-full">
-    <label class="form-label">個體照片（可上傳多張，拖曳可排序，第一張為主圖）</label>
+    <label class="form-label">個體照片（最多 ${MAX_PHOTOS} 張，第一張是主圖；新上傳的會自動加浮水印，點照片可以放大看官網的樣子）</label>
     ${labelUrl?`<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:8px;background:#faf7f2;border:1px solid rgba(181,115,58,.18);border-radius:7px">
       <img loading="lazy" decoding="async" src="${esc(labelUrl)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid rgba(181,115,58,.22)">
       <div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--brown)">🎨 已有標籤圖</div><div style="font-size:10px;color:var(--muted);margin-top:2px">可直接拿這張當個體主圖，不用再下載後重新上傳。</div></div>
@@ -1909,10 +1910,11 @@ function imRenderPhotos() {
   if (!window._imPhotos.length) { grid.innerHTML = '<span style="font-size:12px;color:#999">尚無照片</span>'; return; }
   grid.innerHTML = window._imPhotos.map((url,i)=>`
     <div class="im-photo-cell" draggable="true" data-idx="${i}"
-      style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:${i===0?'2px solid var(--copper)':'1px solid #ddd'};cursor:grab">
-      <img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover" draggable="false">
-      ${i===0?'<span style="position:absolute;top:0;left:0;background:var(--copper);color:#fff;font-size:9px;padding:1px 5px;border-bottom-right-radius:6px">主圖</span>':''}
+      style="position:relative;width:96px;height:96px;border-radius:8px;overflow:hidden;border:${i===0?'2px solid var(--copper)':'1px solid #ddd'};cursor:grab">
+      <img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in" draggable="false" loading="lazy" decoding="async" alt="第 ${i+1} 張照片" title="點一下放大，看官網的樣子" onclick="imPreviewPhoto(${i})">
+      ${i===0?'<span style="position:absolute;top:0;left:0;background:var(--copper);color:#fff;font-size:9px;padding:1px 5px;border-bottom-right-radius:6px">主圖</span>':`<button type="button" class="im-photo-tag" onclick="imMakeMainPhoto(${i})" title="改成第一張（主圖）">設主圖</button>`}
       <button type="button" onclick="imRemovePhoto(${i})" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:none;background:rgba(0,0,0,0.6);color:#fff;font-size:12px;line-height:1;cursor:pointer">×</button>
+      ${canWatermark(url)?`<button type="button" class="im-photo-wm${hasWatermark(url)?' on':''}" onclick="imTogglePhotoWatermark(${i})" title="${hasWatermark(url)?'有浮水印，點一下拿掉':'沒有浮水印，點一下加上'}">${hasWatermark(url)?'✓ 浮水印':'＋ 浮水印'}</button>`:''}
     </div>`).join('');
   // 拖曳排序
   let dragIdx = null;
@@ -1934,22 +1936,46 @@ function imRenderPhotos() {
 
 // 上傳個體照片（支援多選）
 window.imAddPhotos = async (input) => {
-  const files = Array.from(input.files||[]);
-  if (!files.length) return;
+  const picked = Array.from(input.files||[]);
+  input.value = '';
+  if (!picked.length) return;
+  const files = picked.slice(0, Math.max(0, MAX_PHOTOS - (window._imPhotos||[]).length));
+  if (!files.length) { window.showToast(`❌ 一隻最多 ${MAX_PHOTOS} 張照片，請先移除不要的再上傳`); return; }
   const status = document.getElementById('im-photos-status');
   let ok = 0, fail = 0;
   for (let i=0;i<files.length;i++) {
     if (status) status.textContent = `上傳中… (${i+1}/${files.length})`;
     const url = await imUploadToCloudinary(files[i]);
-    if (url) { window._imPhotos.push(url); imRenderPhotos(); ok++; }
+    // T-0075：新照片預設加浮水印。原圖不動，Cloudinary 送出照片時才疊上。
+    if (url) { window._imPhotos.push(withWatermark(url)); imRenderPhotos(); ok++; }
     else fail++;
   }
-  if (status) status.textContent = fail ? `⚠️ 成功 ${ok} 張，失敗 ${fail} 張` : '✅ 完成';
-  setTimeout(()=>{ if(status) status.textContent=''; }, 3000);
-  input.value = '';
+  const extra = picked.length - files.length;
+  if (status) status.textContent = (fail ? `⚠️ 成功 ${ok} 張，失敗 ${fail} 張` : '✅ 完成') + (extra ? `；一隻最多 ${MAX_PHOTOS} 張，另外 ${extra} 張沒有上傳` : '');
+  setTimeout(()=>{ if(status) status.textContent=''; }, extra ? 6000 : 3000);
 };
 
 window.imRemovePhoto = (i) => { window._imPhotos.splice(i,1); imRenderPhotos(); };
+// T-0075：點照片放大，看到的就是官網會顯示的那張；每張可以切換加或不加浮水印；手機不用拖曳也能設主圖。
+window.imPreviewPhoto = (i) => {
+  const url = window._imPhotos?.[i];
+  if (!url) return;
+  const note = hasWatermark(url) ? '官網會顯示這張，已加浮水印。'
+    : canWatermark(url) ? '官網會顯示這張，沒有加浮水印。'
+    : '官網會顯示這張。這張不是放在 Cloudinary 的照片（例如本機測試照片），不會加浮水印。';
+  showPhoto(url, `第 ${i+1} 張${i===0?'（主圖）':''}：${note}`);
+};
+window.imTogglePhotoWatermark = (i) => {
+  const url = window._imPhotos?.[i];
+  if (!canWatermark(url)) return;
+  window._imPhotos[i] = hasWatermark(url) ? withoutWatermark(url) : withWatermark(url);
+  imRenderPhotos();
+};
+window.imMakeMainPhoto = (i) => {
+  if (!(i > 0) || !window._imPhotos?.[i]) return;
+  window._imPhotos.unshift(window._imPhotos.splice(i, 1)[0]);
+  imRenderPhotos();
+};
 
 // 上傳親代照片
 window.imUploadParentImg = async (key, input) => {
@@ -3286,6 +3312,9 @@ function imDcIdentityPatch(master){
 async function imDcSyncSalesFromMaster(master){
   const code=imDcCodeOf(master);
   if(!code)return 0;
+  // T-0075：官網鏡像是從快取找主檔照片；先換成剛存的照片，鏡像才不會拿到舊的
+  const cached=imDcMasterByCode(code);
+  if(cached&&Array.isArray(master.photos)) Object.assign(cached,{photos:[...master.photos],imgUrl:master.imgUrl||''});
   const snap=await getDocs(query(collection(db2,COL.sales),where('saleId','==',code)));
   let count=0;
   for(const d of snap.docs){
@@ -3324,6 +3353,9 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
   const nameZh=String(r.nameZh||'').trim() || (keepExistingName ? existingName : '') || fallbackNameZh;
   const master=imDcMasterByCode(r.saleId||'');
   const img=(master?.labelImageUrl || r.labelImageUrl || master?.imgUrl || (Array.isArray(master?.photos)&&master.photos[0]) || existing.imgUrl || '');
+  // T-0075：官網詳細頁的多張照片；主圖（通常是標籤圖）排第一張
+  const gallery=[...new Set([img,...(Array.isArray(master?.photos)?master.photos:[]),...(Array.isArray(r.photos)?r.photos:[])]
+    .filter(u=>typeof u==='string'&&/^https:\/\//.test(u)))].slice(0,MAX_PHOTOS+1);
   return {
     code:r.saleId||'', morph:r.gene||'', species:speciesKey,
     nameZh, nameEn:(r.gene||'')+sexEn,
@@ -3334,7 +3366,7 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
     auctionUrl:settings.auctionUrl!==undefined?settings.auctionUrl:(existing.auctionUrl||''),
     auctionEnd:settings.auctionEnd!==undefined?settings.auctionEnd:(existing.auctionEnd||''),
     auctionDescription:settings.auctionDescription!==undefined?settings.auctionDescription:(existing.auctionDescription||''),
-    imgUrl:img,
+    imgUrl:img, photos:gallery,
     year:String(r.birth||'').match(/(?:19|20)\d{2}/)?.[0]||'', birth:r.birth||'',
     frozen:r.frozen||'', weight:r.weight||'', sire:r.sireA||'', dam:r.damB||'', nature:r.nature||'', sex,
     showOnSota:existing.showOnSota===true, sotaDescription:existing.sotaDescription||'',

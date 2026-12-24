@@ -3324,6 +3324,13 @@ body.snake-detail-open > section { display:none !important; }
 .detail-photo-hint { position:absolute; right:14px; bottom:14px; padding:7px 11px; border:1px solid #ffffff40; background:#0009; border-radius:5px; font-size:11px; pointer-events:none; }
 .detail-no-photo { display:grid; place-content:center; height:100%; font-size:14px; color:#cbc9c3; }
 .detail-photo figcaption { margin-top:13px; font-size:11px; color:var(--detail-muted); letter-spacing:.5px; }
+/* T-0075 多張照片的小圖 */
+.detail-thumbs { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.detail-thumb { width:60px; height:60px; padding:0; border:1px solid var(--detail-line); border-radius:8px; overflow:hidden; background:#141613; cursor:pointer; opacity:.7; transition:opacity .15s ease, box-shadow .15s ease; }
+.detail-thumb img { display:block; width:100%; height:100%; object-fit:cover; }
+.detail-thumb:hover, .detail-thumb.on { opacity:1; }
+.detail-thumb.on { box-shadow:0 0 0 2px var(--detail-ink); }
+@media (prefers-reduced-motion:reduce) { .detail-thumb { transition:none; } }
 .detail-summary { min-width:0; padding-top:3px; }
 .detail-eyebrow { display:flex; align-items:center; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--detail-muted); margin-bottom:17px; }
 .detail-status { display:inline-block; color:#427052; background:#edf4ef; padding:4px 10px; border-radius:4px; font-size:11px; }
@@ -4674,7 +4681,7 @@ document.addEventListener('keydown', e => {
   const originalTitle = document.title;
   const species = {ball_python:'球蟒',boa:'紅尾蚺',leopard_gecko:'豹紋守宮',corn_snake:'玉米蛇',king_snake:'王蛇',other:'其他'};
   let ready = false, failed = false, active = false, previousScroll = 0, previousFocus = null;
-  let returnURL = '', activeSnake = null, noticeTimer;
+  let returnURL = '', activeSnake = null, noticeTimer, detailPhoto = 0;
   const plain = value => typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
   const escape = value => plain(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function url(id) {
@@ -4748,6 +4755,15 @@ document.addEventListener('keydown', e => {
     try { const u=new URL(raw); return ['https:','http:'].includes(u.protocol) ? u.href : ''; }
     catch (_) { return /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(raw) ? raw : ''; }
   }
+  // T-0075：每隻可以有多張照片；主圖排第一張，每個網址都要是安全的圖片網址
+  function photoList(s) {
+    const list=[s.imgUrl || s.imageUrl, ...(Array.isArray(s.photos) ? s.photos : [])].map(safeImage).filter(Boolean);
+    return [...new Set(list)].slice(0, 7);
+  }
+  // 小圖用 Cloudinary 縮成 160px，不用下載整張
+  function thumbImage(u) {
+    return /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(u) ? u.replace('/image/upload/', '/image/upload/c_fill,w_160,h_160/') : u;
+  }
   function viewData(s, all = [], groups = []) {
     const partner=partnerFor(s,all,groups);
     const pricing=window.hmPublicSalePricing?.(s,partner);
@@ -4769,7 +4785,7 @@ document.addEventListener('keydown', e => {
       sex:sexText(s),
       birth:birthText(s), weight:/^\d+(?:\.\d+)?$/.test(weight) ? weight+' g' : weight,
       frozen:frozenText(s.frozen), nature:plain(s.nature),
-      imgUrl:safeImage(s.imgUrl || s.imageUrl), status:s.status, price, base, regular,
+      imgUrl:photoList(s)[0] || '', photos:photoList(s), status:s.status, price, base, regular,
       holiday:pricing?.holiday === true,
       partner:partner ? {id:plain(partner.id), name:plain(partner.nameZh) || plain(partner.nameEn) || plain(partner.code) || '配對個體',code:plain(partner.code)} : null,
       parents, legacyParents:parents.some(parent=>parent.legacy)
@@ -4791,6 +4807,7 @@ document.addEventListener('keydown', e => {
       <div>${discount ? `<del class="detail-original-price">${priceText(reference)}</del>` : ''}<span class="detail-price${discount ? ' discount' : ''}">${price}</span></div>`;
   }
   function render(s) {
+    detailPhoto=0;
     const v=viewData(s,window._allSnakes,window._breedingGroupDocs);
     const sold=v.status==='sold', auction=v.status==='auction';
     const facts=[['個體編號',v.code],['性別',v.sex],['出生日期',v.birth],['體重',v.weight],
@@ -4800,8 +4817,9 @@ document.addEventListener('keydown', e => {
       <div class="detail-hero">
         <figure class="detail-photo">
           <button type="button" class="detail-photo-button" data-detail-zoom aria-label="放大查看${escape(v.name)}的照片" ${v.imgUrl ? '' : 'disabled'}>
-            ${v.imgUrl ? `<img src="${escape(v.imgUrl)}" alt="${escape(v.name)}" decoding="async"><span class="detail-photo-hint">放大照片 ↗</span>` : '<span class="detail-no-photo">照片尚未提供</span>'}
+            ${v.imgUrl ? `<img src="${escape(v.imgUrl)}" alt="${escape(v.name)}" decoding="async" data-detail-main><span class="detail-photo-hint">放大照片 ↗</span>` : '<span class="detail-no-photo">照片尚未提供</span>'}
           </button>
+          ${v.photos.length > 1 ? `<div class="detail-thumbs" aria-label="其他照片">${v.photos.map((u,i)=>`<button type="button" class="detail-thumb${i===0 ? ' on' : ''}" data-detail-thumb="${i}" aria-label="看第 ${i+1} 張照片"${i===0 ? ' aria-current="true"' : ''}><img src="${escape(thumbImage(u))}" alt="" loading="lazy" decoding="async"></button>`).join('')}</div>` : ''}
           <figcaption>hm.pythons</figcaption>
         </figure>
         <div class="detail-summary">
@@ -4918,8 +4936,14 @@ document.addEventListener('keydown', e => {
       return;
     }
     if (!activeSnake) return;
+    const thumb=target.closest('[data-detail-thumb]');
+    if (thumb) {
+      const v=viewData(activeSnake), i=Number(thumb.dataset.detailThumb)||0, main=root.querySelector('[data-detail-main]');
+      if (main && v.photos[i]) { main.src=v.photos[i]; detailPhoto=i; }
+      root.querySelectorAll('[data-detail-thumb]').forEach(b=>{ const on=b===thumb; b.classList.toggle('on',on); if (on) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current'); });
+    }
     if (target.closest('[data-detail-zoom]') && !target.closest('button').disabled) {
-      const v=viewData(activeSnake); window.openLightbox(v.imgUrl,`${v.name} — ${v.code}`);
+      const v=viewData(activeSnake); window.openLightbox(v.photos[detailPhoto] || v.imgUrl,`${v.name} — ${v.code}`);
     }
     if (target.closest('[data-detail-share]')) copy(url(activeSnake.id),'已複製個體連結');
     if (target.closest('[data-detail-inquiry]')) {

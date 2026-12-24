@@ -45,3 +45,36 @@ function open(message, { ok = '確定', cancel = '取消', danger, alertOnly = f
 
 export const askConfirm = (message, options) => open(message, options);
 export const showAlert = (message, options) => open(message, { ...options, alertOnly: true }).then(() => undefined);
+
+// T-0075：照片放大預覽。看到的就是官網會顯示的那張（含浮水印）。點旁邊、按 Esc 或「關閉」都能關。
+export function showPhoto(url, caption = '') {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    if (typeof d.showModal !== 'function') { window.open(url, '_blank', 'noopener'); resolve(); return; }
+    d.className = 'ui-dialog ui-dialog-photo';
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const img = document.createElement('img');
+    img.src = url;
+    img.alt = caption || '照片預覽';
+    form.append(img);
+    if (caption) {
+      const p = document.createElement('p');
+      p.className = 'ui-dialog-msg';
+      p.textContent = caption;
+      form.append(p);
+    }
+    const row = document.createElement('div');
+    row.className = 'ui-dialog-btns';
+    const close = document.createElement('button');
+    close.type = 'submit'; close.value = 'ok'; close.className = 'ui-dialog-ok'; close.textContent = '關閉';
+    row.append(close);
+    form.append(row);
+    d.append(form);
+    d.addEventListener('click', e => { if (e.target === d) d.close(); });
+    d.addEventListener('close', () => { d.remove(); resolve(); }, { once: true });
+    document.body.append(d);
+    d.showModal();
+    close.focus();
+  });
+}

@@ -1298,3 +1298,13 @@ html{scrollbar-gutter:stable}
 .ui-dialog[open]::backdrop{animation:uiFadeIn .16s ease-out}
 @keyframes uiDialogIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 @keyframes uiFadeIn{from{opacity:0}to{opacity:1}}
+
+/* T-0075 照片格：設主圖、浮水印開關、放大預覽 */
+.im-photo-tag,.im-photo-wm{position:absolute;border:none;cursor:pointer;font-family:inherit;font-size:10px;line-height:1;padding:3px 6px;transition:background .15s ease,transform .1s ease}
+.im-photo-tag{top:0;left:0;background:rgba(255,255,255,.9);color:var(--brown);border-bottom-right-radius:6px}
+.im-photo-wm{left:0;right:0;bottom:0;background:rgba(30,18,12,.62);color:#fff;text-align:center;padding:4px 0}
+.im-photo-wm.on{background:rgba(181,115,58,.92)}
+.im-photo-tag:active,.im-photo-wm:active{transform:scale(.97)}
+.ui-dialog-photo{width:min(760px,94vw)}
+.ui-dialog-photo img{display:block;width:100%;max-height:68vh;object-fit:contain;border-radius:8px;background:#f3efe8;margin:0 0 12px}
+.ui-dialog-photo .ui-dialog-msg{margin-bottom:12px;font-size:13px}

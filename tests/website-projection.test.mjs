@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { createOfflineSDK, previewFixtures } from '../admin-modules/offline-store.mjs';
 import { readSaleQuote, saveCatalogSale } from '../admin-modules/sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from '../admin-modules/website-projection.mjs';
+import { MAX_PHOTOS } from '../admin-modules/photo-watermark.mjs';
 
 const inventory = await fs.readFile(new URL('../admin-modules/inventory.mjs', import.meta.url), 'utf8');
 // Exercise the actual browser integration, including discovery and projection fields.
@@ -19,7 +20,7 @@ async function setup() {
   await write('snakes/demo-male', { publicStatus: 'sale' });
   const cached = { _id: 'demo-male', ...await snake() };
   const context = vm.createContext({ ...sdk, inventorySDK: sdk, db2: db, COL: { site: 'snakes', sales: 'im_sales' },
-    IM: { siteSnakes: [cached] }, window: {}, normalizeSnakeSex: row => row.sex || 'U', imDcMasterByCode: () => null,
+    IM: { siteSnakes: [cached] }, window: {}, MAX_PHOTOS, normalizeSnakeSex: row => row.sex || 'U', imDcMasterByCode: () => null,
     syncWebsiteProjection, websiteStateToken });
   context.window.saveCatalogChange = async (id, patch, expectedState) => saveCatalogSale({ sdk, db, snakeId: id, patch, expectedState,
     confirmation: { ...await readSaleQuote({ sdk, db, snakeId: id }), price: 1400 } });
@@ -146,4 +147,15 @@ test('projection failure rolls back and does not partially change status or meta
   await assert.rejects(syncWebsiteProjection({ sdk: x.sdk, db: x.db, snakeId: 'demo-male', saleId: 'demo-sale',
     buildProjection: () => { throw new Error('projection failed'); } }), /projection failed/);
   assert.deepEqual(await x.snake(), before);
+});
+
+test('T-0075: the website copy carries every photo, cover first, without duplicates or unsafe addresses', async () => {
+  const x = await setup();
+  const cover = 'https://res.cloudinary.com/dzfnc1h7k/image/upload/v1/label.png';
+  const more = ['https://res.cloudinary.com/dzfnc1h7k/image/upload/l_text:x:hm.pythons/fl_layer_apply/v1/a.jpg',
+    'https://res.cloudinary.com/dzfnc1h7k/image/upload/v1/b.jpg'];
+  await x.sync({}, { ...await x.sale(), labelImageUrl: cover, photos: [cover, ...more, 'data:image/png;base64,AAAA', 'javascript:alert(1)'] });
+  const snake = await x.snake();
+  assert.equal(snake.imgUrl, cover);
+  assert.deepEqual(snake.photos, [cover, ...more]);
 });
