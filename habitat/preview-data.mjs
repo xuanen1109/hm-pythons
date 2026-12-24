@@ -5,6 +5,9 @@ import { COL, DEFAULT_SETTINGS, wholesaleRows } from './habitat-data.mjs';
 const pic = (label, hue) => 'data:image/svg+xml,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="hsl(${hue},28%,24%)"/><text x="300" y="300" text-anchor="middle" font-family="sans-serif" font-size="34" fill="#f2ece4">${label}</text><text x="300" y="350" text-anchor="middle" font-family="sans-serif" font-size="20" fill="#cfc4b8">測試照片・虛構資料</text></svg>`);
 
+// T-0073：這兩隻有第二張照片，用來測滑鼠移上去換照片。
+const TWO_PICS = ['BP-25-041', 'BP-25-037'];
+
 export function previewData() {
   const animals = {}, priv = {};
   const rows = [
@@ -23,7 +26,7 @@ export function previewData() {
   for (const [code, species, morph, sex, hatch, spec, country, arrive, status, hue, retail] of rows) {
     animals[code] = {
       code, species, morph, sex, hatch, spec, country, arrive, status, web: status === 'avail' || status === 'res', wholesale: true,
-      retail, food: '', sire: '', dam: '', photos: [status === 'q' ? '' : pic(morph, hue), '', '', ''],
+      retail, food: '', sire: '', dam: '', photos: [status === 'q' ? '' : pic(morph, hue), TWO_PICS.includes(code) ? pic(morph + '・第 2 張', hue + 40) : '', '', ''],
       records: [{ d: arrive, k: '體重', v: spec }]
     };
     priv[code] = { code, memo: '', dealer: '', supplier: '', quote: '', fx: '', landed: '' };
