@@ -5,7 +5,7 @@ import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
 import { askConfirm, showAlert } from './ui-dialog.mjs';
-import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
+import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
@@ -1956,6 +1956,27 @@ function imLoadImage(src) {
     im.src = src;
   });
 }
+// 本來就是標籤圖的照片（左下角已經有 HM logo）不要再做一次，不然會疊兩層字
+let _labelLogoMask = null;
+async function imLooksLikeLabel(img) {
+  const N = 24;
+  if (!_labelLogoMask) {
+    const logo = await labelLogoImage('gray');
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(logo, 0, 0, N, N);
+    const d = x.getImageData(0, 0, N, N).data;
+    _labelLogoMask = Array.from({ length: N * N }, (_, k) => d[k * 4 + 3] / 255);
+  }
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, S = Math.min(w, h);
+  if (!S) return false;
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  // 跟 labelRenderTo 一樣：照片從下面裁成正方形，logo 在左下角
+  x.drawImage(img, S * 10 / 1280, h - S + S * 1057 / 1280, S * 221 / 1280, S * 221 / 1280, 0, 0, N, N);
+  const d = x.getImageData(0, 0, N, N).data;
+  const b = Array.from({ length: N * N }, (_, k) => (d[k * 4] + d[k * 4 + 1] + d[k * 4 + 2]) / 3);
+  return Math.abs(logoMatch(_labelLogoMask, b)) >= LOGO_MATCH_MIN;
+}
 async function imDrawPhotoLabel(img, meta, options) {
   const canvas = document.createElement('canvas');
   await labelRenderTo(canvas, img, { ...cleanLabelOptions(options), code: meta.code, gene: meta.gene, sampleMax: 1600 });
@@ -1972,13 +1993,16 @@ async function imUploadLabelCanvas(canvas, code) {
 async function imAddOnePhoto(file, meta) {
   const local = URL.createObjectURL(file);
   try {
-    const canvas = await imLoadImage(local).then(img => imDrawPhotoLabel(img, meta))
-      .catch(e => { console.warn('[T-0075] 標籤圖畫不出來', e); return null; });
+    const img = await imLoadImage(local).catch(e => { console.warn('[T-0075] 照片讀不出來', e); return null; });
+    // 本來就是標籤圖（左下已經有 logo）：照原樣放，不再疊一次
+    const already = img ? await imLooksLikeLabel(img).catch(() => false) : false;
+    const canvas = img && !already ? await imDrawPhotoLabel(img, meta).catch(e => { console.warn('[T-0075] 標籤圖畫不出來', e); return null; }) : null;
     const [src, url] = await Promise.all([
       imUploadToCloudinary(file),
       canvas ? imUploadLabelCanvas(canvas, meta.code).catch(e => { console.warn('[T-0075]', e); return ''; }) : '',
     ]);
     if (!src) return null;
+    if (already) return { url: src, already: true, label: { url: src, src: '', ...cleanLabelOptions(), code: meta.code, gene: meta.gene } };
     if (!url) return { url: src, label: null };
     return { url, label: { url, src, ...cleanLabelOptions(), code: meta.code, gene: meta.gene } };
   } finally {
@@ -1994,26 +2018,28 @@ window.imAddPhotos = async (input) => {
   const meta = imPhotoLabelMeta();
   if (!meta.code) window.showToast('⚠️ 編號還沒填，標籤圖上先不會有編號；填好再按儲存，會自動補上');
   const status = document.getElementById('im-photos-status');
-  let ok = 0, fail = 0, plain = 0;
+  let ok = 0, fail = 0, plain = 0, already = 0;
   for (let i=0;i<files.length;i++) {
     if (status) status.textContent = `做標籤圖、上傳中… (${i+1}/${files.length})`;
     const r = await imAddOnePhoto(files[i], meta);
     if (!r) { fail++; continue; }
     window._imPhotos.push(r.url);
     if (r.label) window._imPhotoLabels.push(r.label); else plain++;
+    if (r.already) already++;
     imRenderPhotos(); ok++;
   }
   const extra = picked.length - files.length;
   if (status) status.textContent = (fail ? `⚠️ 成功 ${ok} 張，失敗 ${fail} 張` : '✅ 完成')
     + (plain ? `；${plain} 張標籤圖沒做成，先放原圖` : '')
+    + (already ? `；${already} 張本來就是標籤圖，照原樣放` : '')
     + (extra ? `；一隻最多 ${MAX_PHOTOS} 張，另外 ${extra} 張沒有上傳` : '');
-  setTimeout(()=>{ if(status) status.textContent=''; }, (extra || plain) ? 6000 : 3000);
+  setTimeout(()=>{ if(status) status.textContent=''; }, (extra || plain || already) ? 6000 : 3000);
 };
 
 // 儲存前：編號或英文名改過的標籤圖，用原圖重做，官網上的字才會對
 async function imRefreshStaleLabels() {
   const meta = imPhotoLabelMeta();
-  const stale = (window._imPhotoLabels || []).filter(e => window._imPhotos.includes(e.url) && labelIsStale(e, meta.code, meta.gene));
+  const stale = (window._imPhotoLabels || []).filter(e => e.src && window._imPhotos.includes(e.url) && labelIsStale(e, meta.code, meta.gene));
   if (!stale.length) return true;
   let failed = 0;
   for (let k = 0; k < stale.length; k++) {
@@ -2049,6 +2075,7 @@ function imOpenLabelEditor(i, makeNow) {
   if (typeof d.showModal !== 'function') { window.open(url, '_blank', 'noopener'); return; }
   const entry = labelFor(window._imPhotoLabels, url);
   const manual = !entry && url === window._imLabelImageUrl;
+  const fixed = !!entry && !entry.src; // 上傳時本來就是標籤圖，沒有原圖
   const meta = imPhotoLabelMeta();
   const stale = labelIsStale(entry, meta.code, meta.gene);
   const st = { ...cleanLabelOptions(entry || {}), img: null, editing: false, dirty: false, busy: false };
@@ -2066,9 +2093,10 @@ function imOpenLabelEditor(i, makeNow) {
       ${row('text', '字', choices(IM_LABEL_CHOICES.text))}
     </div>
     <div class="ui-dialog-btns">
-      ${entry ? '<button type="button" class="ui-dialog-cancel" data-act="plain">改回原圖</button>' : ''}
+      ${entry && !fixed ? '<button type="button" class="ui-dialog-cancel" data-act="plain">改回原圖</button>' : ''}
+      ${entry ? '' : '<button type="button" class="ui-dialog-cancel" data-act="mark" hidden>標成標籤圖</button>'}
       <button type="submit" value="close" class="ui-dialog-cancel">關閉</button>
-      ${manual ? '' : `<button type="button" class="ui-dialog-ok" data-act="go">${entry ? '套用' : '做成標籤圖'}</button>`}
+      ${manual || fixed ? '' : `<button type="button" class="ui-dialog-ok" data-act="go">${entry ? '套用' : '做成標籤圖'}</button>`}
     </div>
   </form>`;
   const img = d.querySelector('img'), canvas = d.querySelector('canvas'), msg = d.querySelector('.ui-dialog-msg');
@@ -2088,6 +2116,8 @@ function imOpenLabelEditor(i, makeNow) {
     sync();
   };
   const start = async () => {
+    const mark = d.querySelector('[data-act="mark"]');
+    if (mark) mark.hidden = true;
     st.editing = true;
     opts.hidden = false;
     if (go) go.textContent = '套用';
@@ -2095,6 +2125,14 @@ function imOpenLabelEditor(i, makeNow) {
     say('載入原圖中…');
     try {
       st.img = await imLoadImage(entry ? entry.src : url);
+      if (!entry && !st.forced && await imLooksLikeLabel(st.img)) {
+        st.forced = true; st.editing = false; opts.hidden = true;
+        if (go) go.textContent = '還是要做';
+        if (mark) mark.hidden = false;
+        say('這張看起來本來就是標籤圖（左下已經有 logo），再做一次會疊兩層字。按「標成標籤圖」就好；真的要重做再按「還是要做」。');
+        sync();
+        return;
+      }
       await render();
       say(!entry ? '這是做好的樣子，按「套用」才會換掉原圖。'
         : stale ? '編號或英文名改過了，按「套用」換成現在的字（按儲存時也會自動換）。'
@@ -2135,6 +2173,15 @@ function imOpenLabelEditor(i, makeNow) {
       return;
     }
     if (b?.dataset.act === 'go') { st.editing ? apply() : start(); return; }
+    if (b?.dataset.act === 'mark') {
+      if (window._imPhotos.includes(url) && !labelFor(window._imPhotoLabels, url)) {
+        window._imPhotoLabels.push({ url, src: '', ...cleanLabelOptions(), code: meta.code, gene: meta.gene });
+        imRenderPhotos();
+        window.showToast('已標成標籤圖，記得按儲存');
+      }
+      d.close();
+      return;
+    }
     if (b?.dataset.act === 'plain') {
       const idx = window._imPhotos.indexOf(url);
       if (idx >= 0 && entry) {
@@ -2152,13 +2199,14 @@ function imOpenLabelEditor(i, makeNow) {
     }
   });
   d.addEventListener('close', () => d.remove(), { once: true });
-  say(entry ? '載入原圖中…'
+  say(fixed ? '這張上傳時本來就是標籤圖，沒有原圖，所以不能換色條、logo 或字。'
+    : entry ? '載入原圖中…'
     : manual ? '這張是用「生成標籤圖」做的。要改請到「編輯個體」按「點擊重新生成標籤圖」。'
     : '這張是原圖，官網會直接顯示。按「做成標籤圖」會加上右邊色條、logo、編號和英文名。');
   document.body.append(d);
   d.showModal();
   d.querySelector('button[value="close"]').focus();
-  if (entry || (makeNow && !manual)) start();
+  if ((entry && !fixed) || (makeNow && !manual)) start();
 }
 window.imMakeMainPhoto = (i) => {
   if (!(i > 0) || !window._imPhotos?.[i]) return;

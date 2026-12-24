@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor } from '../admin-modules/photo-label.mjs';
+import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN } from '../admin-modules/photo-label.mjs';
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const inventory = read('admin-modules/inventory.mjs');
@@ -79,4 +79,15 @@ test('the website copy gets only the photos shown on the site, never the origina
 test('the site detail page shows every photo with thumbnails', () => {
   assert.match(site, /data-detail-thumb/);
   assert.match(site, /Array\.isArray\(s\.photos\)/);
+});
+
+test('a photo that already has the HM logo bottom-left is recognised as a label and not labelled twice', () => {
+  const mask = [0, 1, 1, 0, 0, 1, 1, 0, 0];
+  assert.ok(logoMatch(mask, mask.map(v => 20 + v * 180)) > 0.99, 'light logo on a dark photo');
+  assert.ok(logoMatch(mask, mask.map(v => 230 - v * 200)) < -0.99, 'black logo on a light photo');
+  assert.equal(logoMatch(mask, mask.map(() => 50)), 0, 'flat area');
+  assert.equal(logoMatch([], []), 0);
+  assert.ok(LOGO_MATCH_MIN > 0.2 && LOGO_MATCH_MIN < 0.69, 'between plain photos (0.2 or less) and old labels (0.69 or more), measured 12-25');
+  assert.match(inventory, /const already = img \? await imLooksLikeLabel\(img\)/);
+  assert.match(inventory, /if \(!entry && !st\.forced && await imLooksLikeLabel\(st\.img\)\)/);
 });

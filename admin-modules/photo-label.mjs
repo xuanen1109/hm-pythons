@@ -42,3 +42,16 @@ export function keepLabelsFor(photos, labels) {
     })
     .map(e => ({ url: e.url, src: e.src, ...cleanLabelOptions(e), code: String(e.code ?? ''), gene: String(e.gene ?? '') }));
 }
+
+// 照片左下角跟 HM logo 的形狀像不像（-1～1）。淺色 logo 是正的、黑色 logo 是負的；已經是標籤圖的照片不要再疊一次
+export const LOGO_MATCH_MIN = 0.45;
+export function logoMatch(mask, values) {
+  const n = Math.min(mask?.length || 0, values?.length || 0);
+  if (!n) return 0;
+  let mm = 0, mv = 0;
+  for (let i = 0; i < n; i++) { mm += mask[i]; mv += values[i]; }
+  mm /= n; mv /= n;
+  let num = 0, dm = 0, dv = 0;
+  for (let i = 0; i < n; i++) { const a = mask[i] - mm, b = values[i] - mv; num += a * b; dm += a * a; dv += b * b; }
+  return dm && dv ? num / Math.sqrt(dm * dv) : 0;
+}
