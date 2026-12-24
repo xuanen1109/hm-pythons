@@ -5,7 +5,7 @@ import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
 import { askConfirm, showAlert } from './ui-dialog.mjs';
-import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
+import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN, labelCropRect, panCrop, zoomCrop, cropZoom } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
@@ -1860,7 +1860,7 @@ function imPhotosHtml() {
   const labelUrl=window._imLabelImageUrl||'';
   return `
   <div class="form-group im-form-full">
-    <label class="form-label">個體照片（最多 ${MAX_PHOTOS} 張，第一張是主圖；上傳後會自動做成標籤圖：右邊色條、logo、編號和英文名。點照片可以放大，也能換色條、logo 和字的顏色）</label>
+    <label class="form-label">個體照片（最多 ${MAX_PHOTOS} 張，第一張是主圖；上傳後會自動做成標籤圖：右邊色條、logo、編號和英文名。點照片可以放大，也能拖曳調整正方形範圍、換色條、logo 和字的顏色）</label>
     ${labelUrl?`<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:8px;background:#faf7f2;border:1px solid rgba(181,115,58,.18);border-radius:7px">
       <img loading="lazy" decoding="async" src="${esc(labelUrl)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid rgba(181,115,58,.22)">
       <div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--brown)">🎨 已有標籤圖</div><div style="font-size:10px;color:var(--muted);margin-top:2px">可直接拿這張當個體主圖，不用再下載後重新上傳。</div></div>
@@ -1916,7 +1916,7 @@ function imRenderPhotos() {
       <img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in" draggable="false" loading="lazy" decoding="async" alt="第 ${i+1} 張照片" title="點一下放大，看官網的樣子" onclick="imPreviewPhoto(${i})">
       ${i===0?'<span style="position:absolute;top:0;left:0;background:var(--copper);color:#fff;font-size:9px;padding:1px 5px;border-bottom-right-radius:6px">主圖</span>':`<button type="button" class="im-photo-tag" onclick="imMakeMainPhoto(${i})" title="改成第一張（主圖）">設主圖</button>`}
       <button type="button" onclick="imRemovePhoto(${i})" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:none;background:rgba(0,0,0,0.6);color:#fff;font-size:12px;line-height:1;cursor:pointer">×</button>
-      ${imIsLabelPhoto(url)?`<button type="button" class="im-photo-wm on" onclick="imPreviewPhoto(${i})" title="已經是標籤圖，點一下放大，可以換色條、logo 和字的顏色">✓ 標籤圖</button>`:`<button type="button" class="im-photo-wm" onclick="imMakePhotoLabel(${i})" title="這張是原圖，點一下做成標籤圖">＋ 標籤圖</button>`}
+      ${imIsLabelPhoto(url)?`<button type="button" class="im-photo-wm on" onclick="imPreviewPhoto(${i})" title="已經是標籤圖，點一下放大，可以調整正方形範圍、換色條、logo 和字的顏色">✓ 標籤圖</button>`:`<button type="button" class="im-photo-wm" onclick="imMakePhotoLabel(${i})" title="這張是原圖，點一下做成標籤圖">＋ 標籤圖</button>`}
     </div>`).join('');
   // 拖曳排序
   let dragIdx = null;
@@ -2061,7 +2061,7 @@ async function imRefreshStaleLabels() {
 }
 
 window.imRemovePhoto = (i) => { window._imPhotos.splice(i,1); imRenderPhotos(); };
-// T-0075：點照片放大，看到的就是官網會顯示的那張。標籤圖可以換色條（點照片取色）、logo 和字的顏色；原圖可以做成標籤圖。
+// T-0075：點照片放大，看到的就是官網會顯示的那張。標籤圖可以拖曳、放大調整正方形範圍，也能換色條（從照片取色）、logo 和字的顏色；原圖可以做成標籤圖。
 window.imPreviewPhoto = (i) => imOpenLabelEditor(i, false);
 window.imMakePhotoLabel = (i) => imOpenLabelEditor(i, true);
 const IM_LABEL_CHOICES = {
@@ -2078,17 +2078,18 @@ function imOpenLabelEditor(i, makeNow) {
   const fixed = !!entry && !entry.src; // 上傳時本來就是標籤圖，沒有原圖
   const meta = imPhotoLabelMeta();
   const stale = labelIsStale(entry, meta.code, meta.gene);
-  const st = { ...cleanLabelOptions(entry || {}), img: null, editing: false, dirty: false, busy: false };
+  const st = { ...cleanLabelOptions(entry || {}), img: null, editing: false, dirty: false, busy: false, picking: false, autoStrip: '' };
   const name = `第 ${i+1} 張${i===0?'（主圖）':''}`;
   const row = (key, label, items) => `<div class="im-le-row" data-key="${key}"><span class="im-le-k">${label}</span>${items}</div>`;
   const choices = list => list.map(([v,t]) => `<button type="button" data-v="${v}">${t}</button>`).join('');
   d.className = 'ui-dialog ui-dialog-photo im-label-editor';
   d.innerHTML = `<form method="dialog">
     <img alt="${esc(name)}" src="${esc(url)}">
-    <canvas hidden title="點照片可以取色，當右邊色條"></canvas>
+    <canvas hidden title="拖曳照片可以移動範圍"></canvas>
     <p class="ui-dialog-msg"></p>
     <div class="im-le-opts" hidden>
-      ${row('strip', '色條', '<button type="button" data-v="">自動</button><i class="im-le-swatch"></i><small>或直接點照片取色</small>')}
+      ${row('crop', '範圍', '<button type="button" data-v="">自動</button><small>放大</small><input type="range" class="im-le-zoom" min="1" max="4" step="0.05" value="1" aria-label="放大"><small>拖曳照片可以移動</small>')}
+      ${row('strip', '色條', '<button type="button" data-v="">自動</button><i class="im-le-swatch"></i><button type="button" data-act="pick">從照片取色</button>')}
       ${row('logo', 'Logo', choices(IM_LABEL_CHOICES.logo))}
       ${row('text', '字', choices(IM_LABEL_CHOICES.text))}
     </div>
@@ -2101,20 +2102,32 @@ function imOpenLabelEditor(i, makeNow) {
   </form>`;
   const img = d.querySelector('img'), canvas = d.querySelector('canvas'), msg = d.querySelector('.ui-dialog-msg');
   const opts = d.querySelector('.im-le-opts'), go = d.querySelector('[data-act="go"]');
+  const pick = d.querySelector('[data-act="pick"]'), zoomEl = d.querySelector('.im-le-zoom');
+  const dims = () => [st.img.naturalWidth || st.img.width, st.img.naturalHeight || st.img.height];
+  const syncZoom = () => { zoomEl.value = String(cropZoom(st.crop)); };
+  let hint = '', raf = 0, drag = null, lastDragEnd = 0;
   const say = t => { msg.textContent = `${name}：${t}`; };
   const sync = () => {
-    opts.querySelectorAll('.im-le-row').forEach(r => r.querySelectorAll('button')
-      .forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === st[r.dataset.key]))));
+    opts.querySelectorAll('.im-le-row').forEach(r => r.querySelectorAll('button[data-v]')
+      .forEach(b => b.setAttribute('aria-pressed', String(r.dataset.key === 'crop' ? !st.crop : b.dataset.v === st[r.dataset.key]))));
+    pick.setAttribute('aria-pressed', String(st.picking));
+    canvas.classList.toggle('is-picking', st.picking);
     if (go) go.disabled = st.busy || (st.editing && (!st.img || (!!entry && !st.dirty && !stale)));
   };
   const render = async () => {
-    if (!st.img) return;
-    const used = await labelRenderTo(canvas, st.img, { ...cleanLabelOptions(st), code: meta.code, gene: meta.gene, sampleMax: 1600 });
-    if (!used) return; // 有更新的一次在畫
+    if (!st.img) return null;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    const o = cleanLabelOptions(st);
+    // 自動色條只看整張原圖，跟範圍無關；記下來，拖曳時不用每次重算
+    const used = await labelRenderTo(canvas, st.img, { ...o, strip: o.strip || st.autoStrip, code: meta.code, gene: meta.gene, sampleMax: 1600 });
+    if (!used) return null; // 有更新的一次在畫
+    if (!o.strip) st.autoStrip = used.strip;
     d.querySelector('.im-le-swatch').style.background = used.strip;
     img.hidden = true; canvas.hidden = false;
     sync();
+    return used;
   };
+  const queueRender = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
   const start = async () => {
     const mark = d.querySelector('[data-act="mark"]');
     if (mark) mark.hidden = true;
@@ -2133,10 +2146,12 @@ function imOpenLabelEditor(i, makeNow) {
         sync();
         return;
       }
-      await render();
-      say(!entry ? '這是做好的樣子，按「套用」才會換掉原圖。'
+      syncZoom();
+      hint = !entry ? '這是做好的樣子。可以拖曳照片、調整放大，按「套用」才會換掉原圖。'
         : stale ? '編號或英文名改過了，按「套用」換成現在的字（按儲存時也會自動換）。'
-        : '官網會顯示這張標籤圖。可以換色條、logo 和字的顏色，改好按「套用」。');
+        : '官網會顯示這張標籤圖。可以拖曳照片、調整放大，也能換色條、logo 和字的顏色，改好按「套用」。';
+      await render();
+      say(hint);
     } catch (e) {
       say('原圖載入失敗，不能重做這張。');
     }
@@ -2144,8 +2159,9 @@ function imOpenLabelEditor(i, makeNow) {
   };
   const apply = async () => {
     if (st.busy || !st.img) return;
-    st.busy = true; if (go) go.textContent = '上傳中…'; sync();
+    st.busy = true; st.picking = false; if (go) go.textContent = '上傳中…'; sync();
     try {
+      if (!(await render())) throw new Error('畫面還在更新，請再按一次');
       const newUrl = await imUploadLabelCanvas(canvas, meta.code);
       const idx = window._imPhotos.indexOf(url);
       if (idx < 0) throw new Error('這張照片已經不在清單裡');
@@ -2163,14 +2179,14 @@ function imOpenLabelEditor(i, makeNow) {
   d.addEventListener('click', e => {
     const b = e.target.closest('button');
     const r = b?.closest('.im-le-row');
-    if (r) { st[r.dataset.key] = b.dataset.v; st.dirty = true; render(); return; }
-    if (e.target === canvas && st.img) {
-      const rect = canvas.getBoundingClientRect();
-      const x = Math.floor((e.clientX - rect.left) * canvas.width / rect.width);
-      const y = Math.floor((e.clientY - rect.top) * canvas.height / rect.height);
-      const px = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
-      st.strip = `rgb(${px[0]},${px[1]},${px[2]})`; st.dirty = true; render();
+    if (b?.dataset.act === 'pick') {
+      if (st.img && !st.busy) { st.picking = !st.picking; say(st.picking ? '點照片上想要的顏色，當右邊色條。' : hint); sync(); }
       return;
+    }
+    if (r && b.dataset.v !== undefined) {
+      if (st.busy) return;
+      if (r.dataset.key === 'crop') { st.crop = null; syncZoom(); } else st[r.dataset.key] = b.dataset.v;
+      st.dirty = true; render(); return;
     }
     if (b?.dataset.act === 'go') { st.editing ? apply() : start(); return; }
     if (b?.dataset.act === 'mark') {
@@ -2193,12 +2209,53 @@ function imOpenLabelEditor(i, makeNow) {
       d.close();
       return;
     }
-    if (e.target === d) { // 點視窗外面才關；點到視窗邊緣的留白不算
+    if (e.target === d && performance.now() - lastDragEnd > 300) { // 點視窗外面才關；點到視窗邊緣的留白、拖曳照片拖到外面放開都不算
       const box = d.getBoundingClientRect();
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) d.close();
     }
   });
-  d.addEventListener('close', () => d.remove(), { once: true });
+  // 範圍：拖曳照片移動、滑桿放大；按「從照片取色」以後，點一下照片取色
+  zoomEl.addEventListener('input', () => {
+    if (!st.img || st.busy) return;
+    const [w, h] = dims();
+    st.crop = zoomCrop(w, h, st.crop, Number(zoomEl.value));
+    st.dirty = true; queueRender();
+  });
+  canvas.addEventListener('pointerdown', e => {
+    if (!st.img || st.busy || e.button > 0) return;
+    e.preventDefault();
+    canvas.setPointerCapture?.(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, crop: st.crop, moved: false };
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    if (st.picking) return;
+    canvas.classList.add('is-dragging');
+    const [w, h] = dims();
+    const k = labelCropRect(w, h, drag.crop).size / (canvas.getBoundingClientRect().width || 1); // 螢幕上 1px 等於原圖幾 px
+    st.crop = panCrop(w, h, drag.crop, dx * k, dy * k);
+    st.dirty = true; queueRender();
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const click = !drag.moved;
+    drag = null;
+    canvas.classList.remove('is-dragging');
+    if (!click) lastDragEnd = performance.now();
+    if (e.type !== 'pointerup' || !click || !st.picking || st.busy) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.min(canvas.width - 1, Math.max(0, Math.floor((e.clientX - rect.left) * canvas.width / rect.width)));
+    const y = Math.min(canvas.height - 1, Math.max(0, Math.floor((e.clientY - rect.top) * canvas.height / rect.height)));
+    const px = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
+    st.strip = `rgb(${px[0]},${px[1]},${px[2]})`; st.picking = false; st.dirty = true;
+    say(hint); render();
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  d.addEventListener('close', () => { if (raf) cancelAnimationFrame(raf); d.remove(); }, { once: true });
   say(fixed ? '這張上傳時本來就是標籤圖，沒有原圖，所以不能換色條、logo 或字。'
     : entry ? '載入原圖中…'
     : manual ? '這張是用「生成標籤圖」做的。要改請到「編輯個體」按「點擊重新生成標籤圖」。'
@@ -3348,8 +3405,8 @@ function labelAreaBrightness(ctx, x, y, w, h) {
   return sum / (d.length / 4);
 }
 
-// 畫一張標籤圖：正方形照片（從下面裁）＋右邊色條＋左下 logo＋編號＋英文名
-async function labelRenderTo(canvas, img, { code = '', gene = '', strip = '', logo = 'gray', text = 'auto', sampleMax = Infinity } = {}) {
+// 畫一張標籤圖：正方形照片（預設從下面裁，可以調）＋右邊色條＋左下 logo＋編號＋英文名
+async function labelRenderTo(canvas, img, { code = '', gene = '', strip = '', logo = 'gray', text = 'auto', sampleMax = Infinity, crop = null } = {}) {
   const seq = canvas._labelSeq = (canvas._labelSeq || 0) + 1;
   const SIZE = 1200;
   const REF = 1280;
@@ -3366,12 +3423,10 @@ async function labelRenderTo(canvas, img, { code = '', gene = '', strip = '', lo
   canvas.height = SIZE;
   const ctx = canvas.getContext('2d');
 
-  // 1. Draw snake photo (square crop from bottom)
+  // 1. Draw snake photo（正方形：沒調過就左右置中、從下面裁，跟以前一樣；有調過就照調的範圍）
   const srcW = img.naturalWidth || img.width, srcH = img.naturalHeight || img.height;
-  const srcSize = Math.min(srcW, srcH);
-  const srcX = (srcW - srcSize) / 2;
-  const srcY = srcH - srcSize; // bottom crop
-  ctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, SIZE, SIZE);
+  const src = labelCropRect(srcW, srcH, crop);
+  ctx.drawImage(img, src.x, src.y, src.size, src.size, 0, 0, SIZE, SIZE);
 
   // 2–3. Color strip（手動取色優先，否則自動）
   const stripColor = strip || labelAutoStrip(img, sampleMax);
