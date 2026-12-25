@@ -117,14 +117,15 @@ test('公蛇已經不在清單：提示、不帶；沒有交配紀錄或沒選�
 test('出蛋登記畫面：選母蛇才幫忙帶、自己改過的公蛇不換掉、出生日和選單變了會更新提示', () => {
   const inv = read('../admin-modules/inventory.mjs');
   has(inv, /import \{ suggestSire \} from '\.\/hatch-sire\.mjs';/, '要引入 suggestSire');
-  has(inv, /if \(which === 'sire'\) delete sel\.dataset\.autoSire;\n\s*hatchApplySireSuggestion\(which === 'dam'\);/, '選母蛇 fill、選公蛇只更新提示，並記得使用者自己改過');
+  has(inv, /if \(which === 'sire'\) delete sel\.dataset\.autoSire;\n\s*hatchParentHints\(which === 'dam'\);/, '選母蛇 fill、選公蛇只更新提示，並記得使用者自己改過');
+  has(inv, /function hatchParentHints\(fill = false\) \{\n\s*hatchApplySireSuggestion\(fill\);\n\s*hatchEggRefresh\(\);/, '公蛇提示和產蛋紀錄一起更新（T-0078）');
   has(inv, /const autoActive = !!auto && sireSel\.value === auto;/, '只換掉上次幫忙帶、使用者沒改過的公蛇');
   has(inv, /if \(autoActive && s\.status !== 'one'\) \{\n\s*sireSel\.value = '';/, '對不上了就清掉幫忙帶的公蛇');
   has(inv, /if \(autoActive \|\| \(fill && !sireSel\.value\)\) \{/, '使用者清空的不會被填回去');
   has(inv, /breeding: IM\.breeding \|\| \[\], males: IM\.males \|\| \[\], females: IM\.females \|\| \[\],\n\s*hatchDate: document\.getElementById\('hatch-date'\)\?\.value \|\| '',/, '用交配紀錄和出生日');
   has(inv, /const say = \(text, tone = ''\) => \{ hint\.textContent = text;/, '提示用 textContent（基因名稱不會被當成 HTML）');
-  has(inv, /hatchGenRows\(\);\n\s*hatchApplySireSuggestion\(false\);/, '出生日改了更新提示');
-  has(inv, /femaleCount: filterOwner\(femalesSource, damOwner\)\.length\n\s*\}\);\n\s*hatchApplySireSuggestion\(false\);/, '選單重建後更新提示');
+  has(inv, /hatchGenRows\(\);\n\s*hatchParentHints\(\);/, '出生日改了更新提示');
+  has(inv, /femaleCount: filterOwner\(femalesSource, damOwner\)\.length\n\s*\}\);\n\s*hatchParentHints\(\);/, '選單重建後更新提示');
   has(inv, /await imLoadBreedingFast\(false\); \/\/ T-0077/, '出蛋頁要載入交配紀錄');
   assert.ok(!/getElementById\('page-hatch'\)/.test(inv), '拿掉每次都加一個、從來沒作用的點擊監聽');
   const html = read('../admin.html');

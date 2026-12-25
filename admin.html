@@ -33,6 +33,7 @@
 <link rel="modulepreload" href="admin-modules/analytics.mjs">
 <link rel="modulepreload" href="admin-modules/tw-date.mjs">
 <link rel="modulepreload" href="admin-modules/hatch-sire.mjs">
+<link rel="modulepreload" href="admin-modules/egg-hatch.mjs">
 </head>
 <body>
 
@@ -1511,8 +1512,9 @@
       <!-- IM: KPI -->
       <div class="page" id="page-im-kpi">
         <div class="page-title">📈 母蛇 KPI</div>
-        <div class="page-sub">生蛋數量 · 廢蛋數量</div>
+        <div class="page-sub">每隻母蛇的產蛋紀錄：預計哪幾天孵化、孵出幾隻。</div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+          <input class="form-input" style="width:200px;padding:7px 10px" id="kpi-q" type="search" placeholder="搜尋母蛇…" aria-label="搜尋母蛇" oninput="imRenderKPI()">
           <select class="form-select" style="width:120px;padding:7px 10px" id="kpi-f-owner" onchange="imRenderKPI()"><option value="">全部所有人</option><option>有剛</option><option>宣恩</option><option>Neil</option></select>
           <select class="form-select" style="width:100px;padding:7px 10px" id="kpi-f-year" onchange="imRenderKPI()"><option value="">全部年份</option></select>
         </div>

@@ -12,6 +12,8 @@ import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, la
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { todayTW } from './tw-date.mjs'; // T-0077：台灣日期，凌晨不會變成前一天
+import { eggRecords, legacyEggs, damClutches, statusText, eggChoices, hatchTotals, hatchWindow, laysEggs, INCUBATION, speciesKey,
+  eggDay, daysBetween, shortDay, sameYearRecord, saveHatchToDam, saveEggEdits } from './egg-hatch.mjs'; // T-0078：產蛋連出蛋
 import { suggestSire } from './hatch-sire.mjs'; // T-0077：出蛋登記依交配紀錄帶入公蛇
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
 import { getApp } from "./firebase-bridge.mjs";
@@ -5343,17 +5345,8 @@ function imKpiYearOf(date) {
   return imKpiNormalizeDate(date).slice(0,4);
 }
 
-function imKpiRecords(f) {
-  if (Array.isArray(f?.eggRecords)) {
-    return f.eggRecords.map((r,i)=>({
-      id: String(r.id || `egg_${i}`),
-      date: imKpiNormalizeDate(r.date),
-      totalEggs: Math.max(0, Number(r.totalEggs || 0) || 0),
-      badEggs: Math.max(0, Number(r.badEggs ?? r.deadFetus ?? r.slugs ?? 0) || 0)
-    })).filter(r=>r.date || r.totalEggs || r.badEggs);
-  }
-  return [];
-}
+// T-0078：產蛋紀錄的格式和規則都在 egg-hatch.mjs（多了孵化結果 hatches）
+const imKpiRecords = f => eggRecords(f);
 
 function imKpiSummary(records) {
   const totalEggs = records.reduce((a,r)=>a+r.totalEggs,0);
@@ -5377,9 +5370,11 @@ function imBallPythonKpi(summary) {
 }
 
 window.imRenderKPI = async () => {
-  await imLoadBreedersFast(false);
+  await imLoadSalesFast(false); // T-0078：連銷售一起讀，以前登記過的小蛇才對得回產蛋紀錄
   const ownerF = document.getElementById('kpi-f-owner')?.value||'';
   const yearF = document.getElementById('kpi-f-year')?.value||'';
+  const q = (document.getElementById('kpi-q')?.value||'').trim().toLowerCase();
+  const today = todayTW(), rows = [...(IM.sales||[]), ...(IM.animals||[])];
 
   const years = [...new Set(IM.females.flatMap(f=>imKpiRecords(f).map(r=>imKpiYearOf(r.date))).filter(Boolean))].sort().reverse();
   const yrSel = document.getElementById('kpi-f-year');
@@ -5389,7 +5384,7 @@ window.imRenderKPI = async () => {
     if (cur && !years.includes(cur)) yrSel.value = '';
   }
 
-  const females = IM.females.filter(r => (!ownerF||r.owner===ownerF)).sort((a,b) => {
+  const females = IM.females.filter(r => (!ownerF||r.owner===ownerF) && (!q||[r.gene,r.nameZh,r.selfBreedId,r.saleId,r.owner].join(' ').toLowerCase().includes(q))).sort((a,b) => {
     const aAll = imKpiRecords(a);
     const bAll = imKpiRecords(b);
     const aRecords = yearF ? aAll.filter(r=>imKpiYearOf(r.date)===yearF) : aAll;
@@ -5415,7 +5410,7 @@ window.imRenderKPI = async () => {
     return String(a.gene||'').localeCompare(String(b.gene||''), 'en', {sensitivity:'base'});
   });
   if (!females.length) {
-    document.getElementById('im-kpi-panels').innerHTML = '<div style="padding:24px;color:var(--muted)">沒有母蛇資料</div>';
+    document.getElementById('im-kpi-panels').innerHTML = `<div style="padding:24px;color:var(--muted)">${q||ownerF?'沒有符合的母蛇':'沒有母蛇資料'}</div>`;
     return;
   }
 
@@ -5429,113 +5424,123 @@ window.imRenderKPI = async () => {
     const legacyTotal = Math.max(0, Number(f.totalEggs||0)||0);
     const legacyBad = Math.max(0, Number(f.deadFetus ?? f.slugs ?? 0)||0);
     const hasLegacy = !allRecords.length && (legacyTotal>0 || legacyBad>0);
-    const dateText = records.length ? records.map(r=>r.date.replace(/-/g,'/')).join('、') : (hasLegacy ? '舊資料待補產蛋日期' : '尚無產蛋紀錄');
+    // T-0078：每次產蛋一行，寫預計哪幾天孵化、或孵出幾隻
+    const clutches = damClutches(f, { today, rows }).filter(c=>!yearF||imKpiYearOf(c.record.date)===yearF);
+    const clutchLines = clutches.slice(0,4).map(({record:r,status})=>`<div class="kpi-clutch" data-state="${status.state==='hatched'&&!status.hatched?'none':status.state}"><b>${r.date?r.date.replace(/-/g,'/'):'日期沒填'}</b> 產蛋${r.totalEggs?` ${r.totalEggs} 顆`:''}${statusText(status)?`<span>${statusText(status)}</span>`:''}</div>`).join('')
+      + (clutches.length>4?`<div class="kpi-clutch">還有 ${clutches.length-4} 筆，按「產蛋紀錄」看全部</div>`:'');
 
     let kpiBlock = '';
     if (type === 'ball_python') {
-      kpiBlock = `<div style="min-width:95px;text-align:right">
+      kpiBlock = `<div class="kpi-score">
         <div style="font-size:10px;color:var(--muted)">KPI（100 = 標準）</div>
         <div style="font-size:25px;font-weight:800;color:${ball?.score>=120?'#126b38':ball?.score>=100?'#2a6b3a':ball?.score>=85?'var(--copper)':'var(--brown)'}">${ball?.score ?? '—'} <span style="font-size:13px">${ball?.grade||'—'}</span></div>
         <div style="font-size:10px;color:var(--muted)">球蟒平均基準 ${BALL_PYTHON_AVG_EGGS} 顆</div>
       </div>`;
     } else if (type === 'leopard_gecko') {
-      kpiBlock = `<div style="min-width:95px;text-align:right"><div style="font-size:10px;color:var(--muted)">本期產蛋次數</div><div style="font-size:25px;font-weight:800">${sum.clutches}</div></div>`;
+      kpiBlock = `<div class="kpi-score"><div style="font-size:10px;color:var(--muted)">本期產蛋次數</div><div style="font-size:25px;font-weight:800">${sum.clutches}</div></div>`;
     }
 
-    html += `<div style="background:white;border:1px solid rgba(181,115,58,.14);border-radius:8px;padding:14px 16px;box-shadow:0 1px 5px rgba(59,26,16,.03)">
-      <div style="display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(90px,.55fr)) minmax(115px,.65fr);gap:16px;align-items:center">
-        <div style="min-width:0">
-          <div style="font-size:14px;font-weight:700;color:var(--brown);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.gene||'')}</div>
-          <div style="font-size:10px;color:var(--muted);margin-top:4px">${ownerSpan(f.owner)} · ${f.species||''}${f.year?' · '+f.year+'年':''}</div>
-          <div style="font-size:10px;color:var(--muted);margin-top:5px">產蛋日期：${dateText}</div>
-        </div>
-        <div><div style="font-size:10px;color:var(--muted)">總蛋數</div><div style="font-size:23px;font-weight:700">${sum.totalEggs}</div></div>
-        <div><div style="font-size:10px;color:var(--muted)">有效蛋</div><div style="font-size:23px;font-weight:700;color:#2a6b3a">${sum.goodEggs}</div></div>
-        <div><div style="font-size:10px;color:var(--muted)">廢蛋</div><div style="font-size:23px;font-weight:700;color:${sum.badEggs?'#8b0000':'var(--brown)'}">${sum.badEggs}</div></div>
-        <div><div style="font-size:10px;color:var(--muted)">有效率</div><div style="font-size:19px;font-weight:700">${sum.totalEggs?sum.quality.toFixed(1)+'%':'—'}</div></div>
+    const num = (label,value,color='') => `<div class="kpi-num"><small>${label}</small><b${color?` style="color:${color}"`:''}>${value}</b></div>`;
+    html += `<div class="kpi-dam">
+      <div class="kpi-dam-top">
+        <div class="kpi-dam-name"><b>${esc(f.gene||'')}</b><small>${ownerSpan(f.owner)} · ${esc(f.species||'')}${f.year?' · '+esc(f.year)+'年':''}</small></div>
+        ${num('總蛋數',sum.totalEggs)}${num('有效蛋',sum.goodEggs,'#2a6b3a')}${num('廢蛋',sum.badEggs,sum.badEggs?'#8b0000':'')}${num('有效率',sum.totalEggs?sum.quality.toFixed(1)+'%':'—')}
         ${kpiBlock || '<div></div>'}
       </div>
-      <div style="margin-top:10px;display:flex;justify-content:flex-end"><button class="action-btn" style="max-width:150px;padding:7px 12px" onclick="imOpenKPIEdit(\'${f._id}\')">產蛋紀錄</button></div>
+      <div class="kpi-dam-foot">
+        <div class="kpi-clutches">${clutchLines || `<div class="kpi-clutch">${hasLegacy?'舊資料待補產蛋日期':'尚無產蛋紀錄'}</div>`}</div>
+        <button class="action-btn" onclick="imOpenKPIEdit('${esc(f._id)}')">產蛋紀錄</button>
+      </div>
     </div>`;
   });
   html += '</div>';
   document.getElementById('im-kpi-panels').innerHTML = html;
 };
 
+// 一筆產蛋紀錄的編輯列；孵過的在下面寫孵化結果，記錯了可以清掉
+function imKpiEditRow(r, status) {
+  const line = status ? statusText(status) : '';
+  return `<div class="kpi-rec" data-kpi-row data-id="${esc(r.id)}">
+      <div><label class="form-label">產蛋日期</label><input class="form-input kpi-rec-date" type="date" value="${r.date}" aria-label="產蛋日期"></div>
+      <div><label class="form-label">總蛋數</label><input class="form-input kpi-rec-total" type="number" min="0" inputmode="numeric" value="${r.totalEggs}" aria-label="總蛋數"></div>
+      <div><label class="form-label">廢蛋數</label><input class="form-input kpi-rec-bad" type="number" min="0" inputmode="numeric" value="${r.badEggs}" aria-label="廢蛋數"></div>
+      <button type="button" class="action-btn danger" onclick="this.closest('[data-kpi-row]').remove()">刪除</button>
+      ${line?`<div class="kpi-rec-hatch"><span>${line}</span>${r.hatches?.length?`<button type="button" onclick="imKPIClearHatch(this)">清掉孵化紀錄</button>`:''}</div>`:''}
+    </div>`;
+}
+window.imKPIClearHatch = (btn) => {
+  const row = btn.closest('[data-kpi-row]');
+  row.dataset.clearHatch = '1';
+  btn.closest('.kpi-rec-hatch').textContent = '孵化紀錄會在儲存後清掉';
+};
+
 window.imOpenKPIEdit = (femaleId) => {
   const f = IM.females.find(x=>x._id===femaleId);
   if (!f) return;
   const type = imKpiSpeciesType(f);
-  const records = imKpiRecords(f).sort((a,b)=>b.date.localeCompare(a.date));
-  const legacyTotal = Math.max(0, Number(f.totalEggs||0)||0);
-  const legacyBad = Math.max(0, Number(f.deadFetus ?? f.slugs ?? 0)||0);
-  const rows = records.length ? records.map(r=>`<div style="display:grid;grid-template-columns:1fr 90px 90px auto;gap:8px;align-items:end;margin-bottom:8px" data-kpi-row data-id="${r.id}">
-      <div><label class="form-label">產蛋日期</label><input class="form-input kpi-rec-date" type="date" value="${r.date}"></div>
-      <div><label class="form-label">總蛋數</label><input class="form-input kpi-rec-total" type="number" min="0" value="${r.totalEggs}"></div>
-      <div><label class="form-label">廢蛋數</label><input class="form-input kpi-rec-bad" type="number" min="0" value="${r.badEggs}"></div>
-      <button class="action-btn danger" style="height:38px" onclick="this.closest('[data-kpi-row]').remove()">刪除</button>
-    </div>`).join('') : '';
-
-  const legacyNote = (!records.length && (legacyTotal||legacyBad)) ? `<div class="im-alert" style="margin-bottom:12px">⚠️ 這隻有舊 KPI 數字：總蛋 ${legacyTotal}、廢蛋 ${legacyBad}。請補上產蛋日期後儲存，系統會轉成正式年度紀錄。</div>` : '';
-  const defaultTotal = (!records.length ? legacyTotal : 0);
-  const defaultBad = (!records.length ? legacyBad : 0);
+  const clutches = damClutches(f, { today: todayTW(), rows: [...(IM.sales||[]), ...(IM.animals||[])] });
+  const legacy = legacyEggs(f);
+  const days = INCUBATION[speciesKey(f.species)];
+  const intro = [type==='ball_python'?'球蟒：同一年度最多一筆產蛋紀錄。':type==='leopard_gecko'?'豹紋守宮：同一年可記錄多次產蛋。':'',
+    days?`填了產蛋日期會算大約哪幾天孵化（${days.min}～${days.max} 天）。`:''].filter(Boolean).join('');
 
   document.getElementById('im-modal-body').innerHTML = `
     <div class="im-modal-title">產蛋紀錄 — ${esc((f.gene||'').substring(0,38))}</div>
-    <div style="font-size:11px;color:var(--muted);margin:-10px 0 14px">${type==='ball_python'?'球蟒：同一年度最多一筆產蛋紀錄。':'豹紋守宮：同一年可記錄多次產蛋。'}</div>
-    ${legacyNote}
-    <div id="kpi-record-list">${rows}</div>
-    <div style="border-top:1px solid rgba(181,115,58,.12);padding-top:14px;margin-top:10px">
+    <div style="font-size:11px;color:var(--muted);margin:-10px 0 14px">${intro}</div>
+    ${legacy?`<div class="im-alert" style="margin-bottom:12px">⚠️ 這隻有舊 KPI 數字：總蛋 ${legacy.totalEggs}、廢蛋 ${legacy.badEggs}。請補上產蛋日期後儲存，系統會轉成正式年度紀錄。</div>`:''}
+    <div id="kpi-record-list" data-opened="${esc(JSON.stringify(clutches.map(c=>c.record.id)))}">${clutches.map(c=>imKpiEditRow(c.record,c.status)).join('')}</div>
+    <div class="kpi-new">
       <div style="font-size:12px;font-weight:700;margin-bottom:9px">新增產蛋紀錄</div>
-      <div style="display:grid;grid-template-columns:1fr 100px 100px;gap:8px">
-        <div><label class="form-label">產蛋日期</label><input class="form-input" id="kpi-new-date" type="date"></div>
-        <div><label class="form-label">總蛋數</label><input class="form-input" id="kpi-new-total" type="number" min="0" value="${defaultTotal}"></div>
-        <div><label class="form-label">廢蛋數</label><input class="form-input" id="kpi-new-bad" type="number" min="0" value="${defaultBad}"></div>
+      <div class="kpi-rec kpi-rec-new">
+        <div><label class="form-label" for="kpi-new-date">產蛋日期</label><input class="form-input" id="kpi-new-date" type="date"></div>
+        <div><label class="form-label" for="kpi-new-total">總蛋數</label><input class="form-input" id="kpi-new-total" type="number" min="0" inputmode="numeric" value="${legacy?.totalEggs||0}"></div>
+        <div><label class="form-label" for="kpi-new-bad">廢蛋數</label><input class="form-input" id="kpi-new-bad" type="number" min="0" inputmode="numeric" value="${legacy?.badEggs||0}"></div>
       </div>
-      <button class="action-btn" style="margin-top:9px;width:100%" onclick="imKPIAddRecord('${femaleId}')">＋ 加入這次產蛋</button>
+      <button type="button" class="action-btn" style="margin-top:9px;width:100%" onclick="imKPIAddRecord('${esc(femaleId)}')">＋ 再加一筆</button>
     </div>
     <div class="im-form-actions">
       <button class="im-btn-cancel" onclick="imCloseModal()">取消</button>
-      <button class="submit-btn" style="width:auto;padding:8px 24px" onclick="imSaveKPIData('${femaleId}')">儲存全部紀錄</button>
+      <button class="submit-btn" id="kpi-save-btn" style="width:auto;padding:8px 24px" onclick="imSaveKPIData('${esc(femaleId)}')">儲存</button>
     </div>`;
   document.getElementById('im-modal-overlay').classList.add('show');
 };
 
+// 把「新增」那排搬進清單；日期沒填或不對就回傳 false
 window.imKPIAddRecord = (femaleId) => {
   const f = IM.females.find(x=>x._id===femaleId);
-  if (!f) return;
-  const date = imKpiNormalizeDate(document.getElementById('kpi-new-date')?.value);
-  const total = Math.max(0, parseInt(document.getElementById('kpi-new-total')?.value)||0);
-  const bad = Math.max(0, parseInt(document.getElementById('kpi-new-bad')?.value)||0);
-  if (!date) { window.showToast('❌ 請選擇產蛋日期'); return; }
-  if (bad > total) { window.showToast('❌ 廢蛋數不能大於總蛋數'); return; }
+  if (!f) return false;
+  const date = eggDay(document.getElementById('kpi-new-date')?.value);
+  const totalEggs = Math.max(0, parseInt(document.getElementById('kpi-new-total')?.value)||0);
+  const badEggs = Math.max(0, parseInt(document.getElementById('kpi-new-bad')?.value)||0);
+  if (!date) { window.showToast('❌ 請選擇產蛋日期'); return false; }
+  if (badEggs > totalEggs) { window.showToast('❌ 廢蛋數不能大於總蛋數'); return false; }
   const existingRows = [...document.querySelectorAll('#kpi-record-list [data-kpi-row]')];
   if (imKpiSpeciesType(f)==='ball_python') {
     const y = date.slice(0,4);
     if (existingRows.some(row=>String(row.querySelector('.kpi-rec-date')?.value||'').slice(0,4)===y)) {
-      window.showToast(`❌ 球蟒 ${y} 年已經有產蛋紀錄，請直接修改原紀錄`); return;
+      window.showToast(`❌ 球蟒 ${y} 年已經有產蛋紀錄，請直接修改原紀錄`); return false;
     }
   }
   const id = `egg_${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
-  document.getElementById('kpi-record-list').insertAdjacentHTML('beforeend', `<div style="display:grid;grid-template-columns:1fr 90px 90px auto;gap:8px;align-items:end;margin-bottom:8px" data-kpi-row data-id="${id}">
-    <div><label class="form-label">產蛋日期</label><input class="form-input kpi-rec-date" type="date" value="${date}"></div>
-    <div><label class="form-label">總蛋數</label><input class="form-input kpi-rec-total" type="number" min="0" value="${total}"></div>
-    <div><label class="form-label">廢蛋數</label><input class="form-input kpi-rec-bad" type="number" min="0" value="${bad}"></div>
-    <button class="action-btn danger" style="height:38px" onclick="this.closest('[data-kpi-row]').remove()">刪除</button>
-  </div>`);
+  document.getElementById('kpi-record-list').insertAdjacentHTML('beforeend', imKpiEditRow({ id, date, totalEggs, badEggs }));
   document.getElementById('kpi-new-date').value='';
   document.getElementById('kpi-new-total').value='0';
   document.getElementById('kpi-new-bad').value='0';
+  return true;
 };
 
 window.imSaveKPIData = async (femaleId) => {
   const f = IM.females.find(x=>x._id===femaleId);
-  if (!f) return;
-  const rows = [...document.querySelectorAll('#kpi-record-list [data-kpi-row]')];
-  const eggRecords = [];
+  const list = document.getElementById('kpi-record-list'), btn = document.getElementById('kpi-save-btn');
+  if (!f || !list || btn?.disabled) return;
+  // T-0078：新增那排填了日期、忘了按「再加一筆」也一起存；只填蛋數沒填日期就提醒
+  const newDate = document.getElementById('kpi-new-date')?.value;
+  if (newDate) { if (!imKPIAddRecord(femaleId)) return; }
+  else if (parseInt(document.getElementById('kpi-new-total')?.value) > 0) { window.showToast('❌ 新增的那筆還沒選產蛋日期'); document.getElementById('kpi-new-date')?.focus(); return; }
+  const edited = [];
   const seenYears = new Set();
-  for (const row of rows) {
-    const date = imKpiNormalizeDate(row.querySelector('.kpi-rec-date')?.value);
+  for (const row of list.querySelectorAll('[data-kpi-row]')) {
+    const date = eggDay(row.querySelector('.kpi-rec-date')?.value);
     const totalEggs = Math.max(0, parseInt(row.querySelector('.kpi-rec-total')?.value)||0);
     const badEggs = Math.max(0, parseInt(row.querySelector('.kpi-rec-bad')?.value)||0);
     if (!date) { window.showToast('❌ 每筆產蛋紀錄都必須有日期'); return; }
@@ -5545,23 +5550,24 @@ window.imSaveKPIData = async (femaleId) => {
       if (seenYears.has(y)) { window.showToast(`❌ 球蟒 ${y} 年只能有一筆產蛋紀錄`); return; }
       seenYears.add(y);
     }
-    eggRecords.push({ id: row.dataset.id || `egg_${Date.now()}`, date, totalEggs, badEggs });
+    edited.push({ id: row.dataset.id || `egg_${Date.now()}`, date, totalEggs, badEggs, clearHatch: row.dataset.clearHatch === '1' });
   }
-  eggRecords.sort((a,b)=>a.date.localeCompare(b.date));
-  const latest = eggRecords[eggRecords.length-1];
-  const data = {
-    eggRecords,
-    totalEggs: latest?.totalEggs || 0,
-    deadFetus: latest?.badEggs || 0,
-  };
+  if (btn) { btn.disabled = true; btn.textContent = '儲存中…'; }
   try {
-    await updateDoc(doc(db2, COL.females, femaleId), data);
+    // 孵化結果照原本的留著（egg-hatch.mjs 的 mergeEggEdits）
+    const data = await saveEggEdits({ sdk: inventorySDK, db: db2, damId: femaleId, edited, openedIds: JSON.parse(list.dataset.opened || '[]') });
     const idx = IM.females.findIndex(x=>x._id===femaleId);
     if (idx>-1) IM.females[idx] = {...IM.females[idx], ...data};
-    window.showToast('✅ 產蛋紀錄與 KPI 已更新！');
+    const latest = data.eggRecords.at(-1), due = latest && !latest.hatches ? hatchWindow(latest.date, f.species) : null;
+    const soon = due && daysBetween(todayTW(), due.to) >= 0 ? `，大約 ${shortDay(due.from)}～${shortDay(due.to)} 孵化` : '';
+    window.showToast(`✅ 產蛋紀錄已存${soon}`);
     imCloseModal();
     imRenderKPI();
-  } catch(e) { window.showToast('❌ 儲存失敗：'+e.message); }
+    hatchEggRefresh();
+  } catch(e) {
+    window.showToast('❌ 儲存失敗：'+e.message);
+    if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
+  }
 };
 
 // ── HATCH REGISTRATION ───────────────────────────
@@ -5594,8 +5600,13 @@ window.hatchParentSelectionChanged = (which) => {
   });
   // T-0077：選了母蛇 → 照交配紀錄帶入公蛇；自己改了公蛇 → 之後換母蛇就不再幫忙換掉
   if (which === 'sire') delete sel.dataset.autoSire;
-  hatchApplySireSuggestion(which === 'dam');
+  hatchParentHints(which === 'dam');
 };
+// 母蛇、出生日、編號有變：公蛇提示（T-0077）和這胎的產蛋紀錄（T-0078）都重算
+function hatchParentHints(fill = false) {
+  hatchApplySireSuggestion(fill);
+  hatchEggRefresh();
+}
 
 // T-0077：出蛋登記依交配紀錄帶入公蛇（規則在 hatch-sire.mjs：只在對得上唯一一隻時才帶）。
 // 提示寫在母蛇下面，因為是選了母蛇才帶的。
@@ -5670,6 +5681,90 @@ window.hatchApplySireSuggestion = (fill = false) => {
   return say('');
 };
 
+// T-0078：出蛋登記連到母蛇的產蛋紀錄（規則在 egg-hatch.mjs）。選了母蛇就列出牠的產蛋紀錄，
+// 天數對得上的先幫忙選；沒有紀錄可以在這裡補產蛋日期。存檔後孵出幾隻、死胎記回母蛇 KPI。
+function hatchEggContext() {
+  const damSel = document.getElementById('hatch-dam');
+  const dam = damSel?.value ? (IM.females || []).find(f => String(f._id) === damSel.value) : null;
+  const species = String(dam?.species || '').trim() || SPECIES_MAP_HATCH[document.getElementById('hatch-species')?.value] || '';
+  return { dam, species, born: eggDay(document.getElementById('hatch-date')?.value), sel: document.getElementById('hatch-egg-record'), dateEl: document.getElementById('hatch-egg-date') };
+}
+function hatchEggRefresh() {
+  const group = document.getElementById('hatch-dam')?.closest('.form-group');
+  if (!group) return;
+  let box = document.getElementById('hatch-egg-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'hatch-egg-box';
+    box.className = 'hatch-egg-box';
+    box.hidden = true;
+    box.innerHTML = `<div class="hatch-egg-head"><label class="form-label" for="hatch-egg-record">這胎是哪一次產的蛋</label><button type="button" id="hatch-egg-open">看產蛋紀錄</button></div>
+      <select class="form-select" id="hatch-egg-record"></select>
+      <input class="form-input" type="date" id="hatch-egg-date" aria-label="產蛋日期" hidden>
+      <div class="hatch-egg-note" id="hatch-egg-note" aria-live="polite"></div>`;
+    group.appendChild(box);
+    box.querySelector('#hatch-egg-record').addEventListener('change', e => { e.target.dataset.mine = '1'; hatchEggNote(); });
+    box.querySelector('#hatch-egg-date').addEventListener('change', hatchEggNote);
+    box.querySelector('#hatch-egg-open').addEventListener('click', () => imOpenKPIEdit(document.getElementById('hatch-dam').value));
+  }
+  const { dam, species, born, sel, dateEl } = hatchEggContext();
+  box.hidden = !dam || !laysEggs(species); // 紅尾蚺直接生小蛇，沒有蛋
+  if (box.hidden) { delete sel.dataset.dam; return; }
+  const sameDam = sel.dataset.dam === String(dam._id);
+  if (!sameDam) { dateEl.value = ''; delete sel.dataset.mine; sel.dataset.dam = String(dam._id); }
+  const mine = sel.dataset.mine === '1' ? sel.value : '';
+  const { options, pick } = eggChoices({ records: eggRecords(dam), species, hatchDate: born, code: hatchGetCode() || '' });
+  const label = o => [`${o.record.date.replace(/-/g, '/')} 產${o.record.totalEggs ? ` ${o.record.totalEggs} 顆` : ''}`, `孵了 ${o.days} 天`,
+    o.linked ? '這胎已經記過' : o.used ? `已記孵出 ${hatchTotals(o.record).hatched} 隻` : ''].filter(Boolean).join('・');
+  sel.innerHTML = options.map(o => `<option value="${esc(o.id)}">${esc(label(o))}</option>`).join('')
+    + (legacyEggs(dam) ? '' : '<option value="new">還沒有這次的紀錄，補產蛋日期</option>') + '<option value="none">不用記到母蛇 KPI</option>';
+  const wanted = mine || pick || 'new';
+  sel.value = [...sel.options].some(o => o.value === wanted) ? wanted : 'none';
+  hatchEggNote();
+}
+// 現在選的這一筆要怎麼記；回傳 null 就是不記，error 是要先改的地方
+function hatchEggSelection() {
+  const box = document.getElementById('hatch-egg-box'), { dam, species, born, sel, dateEl } = hatchEggContext();
+  if (!box || box.hidden || !dam || sel.value === 'none' || (sel.value === 'new' && !dateEl.value)) return null;
+  const link = { damId: String(dam._id), species };
+  if (sel.value !== 'new') {
+    const record = eggRecords(dam).find(r => r.id === sel.value);
+    return record ? { ...link, recordId: record.id, laid: record.date, record } : null;
+  }
+  const laid = eggDay(dateEl.value), same = laid && sameYearRecord(eggRecords(dam), laid, species);
+  if (!laid) return { error: '產蛋日期看不懂，請重新選' };
+  if (born && daysBetween(laid, born) < 0) return { error: '產蛋日期不能比出生日期晚' };
+  if (same && same.date !== laid) return { error: `球蟒 ${laid.slice(0, 4)} 年已經有一筆產蛋紀錄（${same.date.replace(/-/g, '/')}），請直接選那一筆` };
+  return { ...link, recordId: '', laidDate: laid, laid };
+}
+function hatchEggNote() {
+  const note = document.getElementById('hatch-egg-note'), { dam, species, born, sel, dateEl } = hatchEggContext();
+  if (!note || !dam) return;
+  dateEl.hidden = sel.value !== 'new';
+  const say = (text, tone = '') => { note.textContent = text; note.dataset.tone = tone; };
+  const old = legacyEggs(dam), known = INCUBATION[speciesKey(species)], link = hatchEggSelection();
+  if (old) return say(`這隻有以前的蛋數（總蛋 ${old.totalEggs}、廢蛋 ${old.badEggs}）還沒填日期，按「看產蛋紀錄」補上，這胎才能一起記。`, 'warn');
+  if (link?.error) return say('⚠ ' + link.error, 'warn');
+  if (!link) return say(sel.value === 'new' ? '填產蛋日期，存檔時會一起記到母蛇 KPI；不記得可以空著。' : '');
+  if (!born) return say('');
+  const days = daysBetween(link.laid, born), odd = known && (days < known.min - 12 || days > known.max + 25);
+  if (odd) return say(`⚠ 從產蛋到出生是 ${days} 天，一般是 ${known.min}～${known.max} 天，請確認是不是這一次`, 'warn');
+  const others = (link.record?.hatches || []).filter(h => h.code !== hatchGetCode());
+  if (others.length) return say(`這次產蛋已經記過孵出 ${hatchTotals({ hatches: others }).hatched} 隻。同一窩分批出殼就這樣存；如果是別胎，請換一筆或換母蛇。`, 'warn');
+  return say(`🥚 孵了 ${days} 天${known ? `（一般 ${known.min}～${known.max} 天）` : ''}。存檔後，孵出幾隻和死胎會記到這一筆。`, 'ok');
+}
+// 寫回母蛇 KPI。小蛇已經建好了，這裡失敗只提醒，再按一次存入就會補記
+async function hatchSaveEggs(link, { code, date, hatched, dead }) {
+  try {
+    const { damId, recordId, laidDate, species } = link;
+    const record = await saveHatchToDam({ sdk: inventorySDK, db: db2, damId, recordId, laidDate, species, code, date, hatched, dead });
+    const total = hatchTotals(record), short = total.hatched + total.dead > record.totalEggs;
+    return { ok: true, text: `🥚 母蛇 KPI 已更新（${record.date.replace(/-/g, '/')} 產蛋那一筆）：總蛋 ${record.totalEggs}、廢蛋 ${record.badEggs}、孵出 ${total.hatched} 隻。${short ? '孵出加死胎比原本填的總蛋數多，請到母蛇 KPI 確認。' : ''}` };
+  } catch (e) {
+    console.error('[hatch egg link]', e);
+    return { ok: false, text: `⚠ 母蛇 KPI 沒記到：${e.message}。再按一次「存入系統」就會補記，不會重複建立小蛇。` };
+  }
+}
 
 function hatchForceParentSelectUI() {
   const makeSide = (which, label, sexLabel) => {
@@ -5804,7 +5899,7 @@ window.hatchRefreshParentOptions = (only = '') => {
     maleCount: filterOwner(malesSource, sireOwner).length,
     femaleCount: filterOwner(femalesSource, damOwner).length
   });
-  hatchApplySireSuggestion(false); // T-0077：選單重建後更新交配紀錄提示
+  hatchParentHints(); // 選單重建後更新提示
 };
 
 window.hatchSyncArrivalDate = () => {
@@ -5838,7 +5933,7 @@ window.hatchUpdateCode = () => {
     else el.textContent = `${code}-01 ~ -${String(liveCount).padStart(2,'0')}`;
   }
   hatchGenRows();
-  hatchApplySireSuggestion(false); // T-0077：出生日改了，交配紀錄的範圍跟著變
+  hatchParentHints(); // 出生日改了，交配紀錄和產蛋紀錄的範圍跟著變
 };
 
 window.hatchGenRows = () => {
@@ -5957,6 +6052,13 @@ window.hatchShowClutch = (page, q) => {
   else window.showPage?.(page, null);
 };
 
+// 這胎記好了：下一胎重新幫忙選產蛋紀錄
+function hatchEggDone() {
+  const { sel, dateEl } = hatchEggContext();
+  if (sel) { delete sel.dataset.mine; dateEl.value = ''; }
+  hatchEggRefresh();
+}
+
 window.hatchSave = async (legacyTarget='') => {
   hatchNormalizeDeadFetus();
   const total = Math.max(0, parseInt(document.getElementById('hatch-count')?.value) || 0);
@@ -5964,7 +6066,19 @@ window.hatchSave = async (legacyTarget='') => {
   const count = Math.max(0, total - dead);
   const code = hatchGetCode();
   if (!code) { window.showToast('❌ 請填寫完整基本資訊'); return; }
-  if (count <= 0) { window.showToast('❌ 沒有存活小蛇可以建立'); return; }
+  const eggLink = hatchEggSelection();
+  if (eggLink?.error) { window.showToast('❌ ' + eggLink.error); document.getElementById('hatch-egg-box')?.scrollIntoView({ block: 'center' }); return; }
+  if (count <= 0) {
+    if (!eggLink || !total) { window.showToast('❌ 沒有存活小蛇可以建立'); return; }
+    // 整胎都沒孵出來：不建立小蛇，只把結果記到母蛇 KPI
+    if (!await askConfirm(`這胎 ${total} 顆都是死胎，不會建立小蛇。\n要把結果記到母蛇 KPI（${eggLink.laid.replace(/-/g,'/')} 產蛋那一筆）嗎？`)) return;
+    const saved = await hatchSaveEggs(eggLink, { code, date: document.getElementById('hatch-date').value, hatched: 0, dead });
+    const box = document.getElementById('hatch-result');
+    box.style.display = 'block';
+    box.innerHTML = `<div class="hatch-egg-note" data-tone="${saved.ok?'ok':'warn'}">${esc(saved.text)}</div>`;
+    if (saved.ok) { await imLoadSalesFast(true).catch(e=>console.warn('[hatch] refresh', e)); hatchEggDone(); }
+    return;
+  }
 
   // 舊按鈕／舊呼叫仍相容；若傳入 sales/snakes，就視為整胎指定去向。
   if (legacyTarget === 'sales') hatchSetAllDestinations('sales');
@@ -6008,7 +6122,7 @@ window.hatchSave = async (legacyTarget='') => {
 
   const salesCount = items.filter(x=>x.dest==='sales').length;
   const breederCount = items.length - salesCount;
-  if (!await askConfirm(`確定建立本胎 ${items.length} 隻小蛇？\n\n💰 銷售／出清：${salesCount} 隻\n🐍 自留種蛇：${breederCount} 隻\n\n建立後會分別進入對應清單。`)) return;
+  if (!await askConfirm(`確定建立本胎 ${items.length} 隻小蛇？\n\n💰 銷售／出清：${salesCount} 隻\n🐍 自留種蛇：${breederCount} 隻${eggLink?`\n🥚 母蛇 KPI：記到 ${eggLink.laid.replace(/-/g,'/')} 產蛋那一筆`:''}\n\n建立後會分別進入對應清單。`)) return;
 
   const resultEl = document.getElementById('hatch-result');
   const saveBtn = document.getElementById('hatch-save-mixed-btn');
@@ -6028,6 +6142,7 @@ window.hatchSave = async (legacyTarget='') => {
     });
     const result = await createHatchOnce({ sdk: inventorySDK, db: db2, entries });
     saved = result.created; savedSales = result.createdSales; savedBreeders = result.createdBreeders; skipped = result.skipped;
+    const eggs = eggLink ? await hatchSaveEggs(eggLink, { code, date: dateVal, hatched: count, dead }) : null;
 
     // 一次重新抓銷售＋種蛇核心資料，避免手機為了出蛋登記連鼠量／交配都重抓。
     await imLoadSalesFast(true);
@@ -6041,9 +6156,11 @@ window.hatchSave = async (legacyTarget='') => {
         本胎總蛋 ${total} 顆，死胎 ${dead} 顆，存活 ${count} 隻。<br>
         💰 ${savedSales} 隻已進入「銷售記錄」；🐍 ${savedBreeders} 隻已進入「公蛇／母蛇」種蛇清單。
       </div>
+      ${eggs?`<div class="hatch-egg-note" data-tone="${eggs.ok?'ok':'warn'}">${esc(eggs.text)}</div>`:''}
       ${hatchClutchLinks(code, items)}
     </div>`;
-    window.showToast(`✅ 已建立 ${saved} 隻：銷售 ${savedSales}／自留 ${savedBreeders}`);
+    window.showToast(eggs && !eggs.ok ? '⚠️ 小蛇已建立，但母蛇 KPI 沒記到' : `✅ 已建立 ${saved} 隻：銷售 ${savedSales}／自留 ${savedBreeders}`);
+    if (!eggs || eggs.ok) hatchEggDone();
   } catch(e) {
     resultEl.innerHTML = `<div style="color:#8b0000;font-size:12px">❌ 儲存未完成，這一批未寫入。${e.message}</div>`;
     window.showToast('❌ 儲存失敗：'+e.message);

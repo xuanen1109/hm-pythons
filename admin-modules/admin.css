@@ -1433,3 +1433,49 @@ ol.backup-note{padding-left:20px}
 .restore-all{margin-top:20px;font-size:13px}
 .restore-all summary{padding:8px 0;cursor:pointer;color:var(--muted)}
 .restore-confirm{display:block;margin:14px 0;font-size:13px}
+/* T-0078：母蛇 KPI——手機上數字排成一排，不用左右滑；每次產蛋一行，寫預計孵化或孵出幾隻 */
+#im-kpi-panels > div{gap:10px}
+.kpi-dam{padding:14px 16px;border:1px solid rgba(181,115,58,.14);border-radius:8px;background:#fff;box-shadow:0 1px 5px rgba(59,26,16,.03)}
+.kpi-dam-top{display:grid;grid-template-columns:minmax(200px,1.5fr) repeat(4,minmax(70px,.55fr)) minmax(115px,.65fr);gap:16px;align-items:center}
+.kpi-dam-name{min-width:0}
+.kpi-dam-name b{display:block;font-size:14px;color:var(--brown);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi-dam-name small{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.kpi-num small{display:block;font-size:11px;color:var(--muted)}
+.kpi-num b{font-size:21px;font-weight:700;color:var(--brown)}
+.kpi-score{text-align:right}
+.kpi-dam-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(181,115,58,.1)}
+.kpi-dam-foot .action-btn{flex:none;padding:8px 14px}
+.kpi-clutches{min-width:0;font-size:12px;line-height:1.8;color:var(--muted)}
+.kpi-clutch b{font-weight:500;color:var(--brown)}
+.kpi-clutch span{margin-left:8px}
+.kpi-clutch[data-state="hatched"] span{color:#2a6b3a}
+.kpi-clutch[data-state="due"] span,.kpi-clutch[data-state="late"] span{color:#a3541a;font-weight:700}
+.kpi-rec{display:grid;grid-template-columns:minmax(0,1fr) 90px 90px auto;gap:8px;align-items:end;margin-bottom:12px}
+.kpi-rec .action-btn{height:42px}
+.kpi-rec-new{grid-template-columns:minmax(0,1fr) 90px 90px;margin-bottom:0}
+.kpi-rec-hatch{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.kpi-rec-hatch button,.hatch-egg-head button{padding:0;border:0;background:none;color:#7a4a18;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
+.kpi-new{margin-top:10px;padding-top:14px;border-top:1px solid rgba(181,115,58,.12)}
+/* T-0078：出蛋登記——這胎是哪一次產的蛋 */
+.hatch-egg-box{margin-top:12px}
+.hatch-egg-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.hatch-egg-box input{margin-top:8px}
+.hatch-egg-note{margin-top:6px;font-size:12px;line-height:1.6;color:var(--muted)}
+.hatch-egg-note[data-tone]:not([data-tone=""]){padding:7px 10px;border-radius:6px}
+.hatch-egg-note[data-tone="ok"]{background:rgba(42,107,58,.08);color:#2a6b3a}
+.hatch-egg-note[data-tone="warn"]{background:rgba(181,115,58,.12);color:#7a4a18}
+@media (max-width:768px){
+  .kpi-dam{padding:13px 14px}
+  .kpi-dam-top{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
+  .kpi-dam-name{grid-column:1/-1}
+  .kpi-dam-name b{white-space:normal;overflow-wrap:anywhere}
+  .kpi-num b{font-size:18px}
+  .kpi-score{grid-column:1/-1;text-align:left}
+  .kpi-dam-foot{flex-direction:column;align-items:stretch}
+  .kpi-dam-foot .action-btn{min-height:42px}
+  .kpi-rec{grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+  .kpi-rec-new{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi-rec > :first-child{grid-column:1/-1}
+  #page-im-kpi #kpi-q{width:100%!important}
+  #page-im-kpi > div[style*="flex-wrap:wrap"] > .form-select{flex:1 1 calc(50% - 4px);width:calc(50% - 4px)!important;min-width:0!important}
+}
