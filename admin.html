@@ -3,9 +3,42 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
 <title>後台管理 — hm.pythons</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="admin-modules/admin.css">
+<!-- T-0074：一開始就告訴瀏覽器後台會用到哪些程式，讓它們一起下載，不用等上一個載完才發現下一個。
+     Firebase 版本號要跟 admin-modules/firebase-bridge.mjs 一致（有測試在檢查）。 -->
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js">
+<link rel="modulepreload" href="admin-modules/catalog.mjs">
+<link rel="modulepreload" href="admin-modules/inventory.mjs">
+<link rel="modulepreload" href="admin-modules/firebase-bridge.mjs">
+<link rel="modulepreload" href="admin-modules/environment.mjs">
+<link rel="modulepreload" href="admin-modules/offline-store.mjs">
+<link rel="modulepreload" href="admin-modules/reliability.mjs">
+<link rel="modulepreload" href="admin-modules/sale-pricing.mjs">
+<link rel="modulepreload" href="admin-modules/private-amounts.mjs">
+<link rel="modulepreload" href="admin-modules/website-projection.mjs">
+<link rel="modulepreload" href="admin-modules/ui-dialog.mjs">
+<link rel="modulepreload" href="admin-modules/save-conflict.mjs">
+<link rel="modulepreload" href="admin-modules/print-window.mjs">
+<link rel="modulepreload" href="admin-modules/table-labels.mjs">
+<link rel="modulepreload" href="admin-modules/scaleswap-sync.mjs">
+<link rel="modulepreload" href="admin-modules/photo-label.mjs">
+<link rel="modulepreload" href="admin-modules/admin-workspace.mjs">
+<link rel="modulepreload" href="admin-modules/backup-ui.mjs">
+<link rel="modulepreload" href="admin-modules/backup-restore.mjs">
+<link rel="modulepreload" href="admin-modules/sales-workflow.mjs">
+<link rel="modulepreload" href="admin-modules/analytics.mjs">
+<link rel="modulepreload" href="admin-modules/tw-date.mjs">
+<link rel="modulepreload" href="admin-modules/hatch-sire.mjs">
+<link rel="modulepreload" href="admin-modules/egg-hatch.mjs">
+<link rel="modulepreload" href="admin-modules/share-link.mjs">
+<link rel="modulepreload" href="admin-modules/today-list.mjs">
+<link rel="modulepreload" href="admin-modules/today-ui.mjs">
 </head>
 <body>
 
@@ -109,7 +142,7 @@
         <button class="sidebar-btn" onclick="showPage('im-data-center', this); imLoadDataCenterPage()">
           <span class="sidebar-icon">🗄️</span> 資料中心
         </button>
-        <button class="sidebar-btn" onclick="showPage('im-dashboard', this); imLoadAll().then(()=>imRenderDashboard())">
+        <button class="sidebar-btn" onclick="showPage('im-dashboard', this)">
           <span class="sidebar-icon">📊</span> 總覽
         </button>
         <button class="sidebar-btn" onclick="showPage('im-traffic', this); loadWebsiteTraffic()">
@@ -136,7 +169,7 @@
         <button class="sidebar-btn" onclick="showPage('im-food', this); imRenderFood()">
           <span class="sidebar-icon">🐭</span> 鼠量庫存
         </button>
-        <button class="sidebar-btn" onclick="showPage('im-seed', this)">
+        <button class="sidebar-btn" onclick="showPage('im-seed', this); imRefreshBackupStatus()">
           <span class="sidebar-icon">🔄</span> 備份與還原
         </button>
         <button class="sidebar-btn" onclick="showPage('im-hatch', this)">
@@ -181,6 +214,7 @@
     <div class="content">
       <!-- LIST PAGE -->
       <div class="page active" id="page-list">
+        <section class="today-strip" id="today-strip" aria-label="今天要處理"></section>
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
           <div>
             <div class="page-title" id="list-title">所有個體</div>
@@ -735,10 +769,12 @@
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px">
           <div>
             <div class="page-title">🗄️ 蛇隻資料中心</div>
-            <div class="page-sub">相容模式：直接讀取現有 Firestore 資料，不新增 collection、不需要修改權限。</div>
+            <div class="page-sub">每一隻蛇的主資料都在這裡。點一列就能打開編輯；點上面的數字可以直接篩選。</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="submit-btn" style="width:auto;padding:9px 16px" onclick="imLoadDataCenterPage(true)">↻ 重新整理</button>
+            <button class="submit-btn" style="width:auto;padding:9px 16px" onclick="imOpenForm('females')">＋ 新增母蛇</button>
+            <button class="submit-btn" style="width:auto;padding:9px 16px" onclick="imOpenForm('males')">＋ 新增公蛇</button>
+            <button class="action-btn" style="padding:9px 14px" onclick="imLoadDataCenterPage(true)">↻ 重新整理</button>
             <button class="action-btn" style="padding:9px 14px" onclick="imSetDataCenterArchiveMode(false)" id="im-dc-active-btn">現役個體</button>
             <button class="action-btn" style="padding:9px 14px" onclick="imSetDataCenterArchiveMode(true)" id="im-dc-archive-btn">🗃️ 封存庫</button>
             <button class="action-btn" style="padding:9px 14px;color:#7a4a18;border-color:rgba(181,115,58,.35)" onclick="imArchiveHistoricalSold()">📦 整理歷史已售出</button>
@@ -751,7 +787,7 @@
 
         <div style="background:white;border:1px solid rgba(181,115,58,.12);border-radius:8px;padding:12px 14px;margin-bottom:12px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input class="form-input" id="im-dc-q" style="min-width:280px;flex:1;padding:8px 10px" placeholder="搜尋編號、基因、來源、所有人…" oninput="imRenderDataCenter()">
+            <input class="form-input" id="im-dc-q" type="search" enterkeyhint="search" autocomplete="off" style="min-width:280px;flex:1;padding:8px 10px" placeholder="搜尋編號、名字、基因、來源、所有人…" oninput="imRenderDataCenter()">
             <select class="form-select" id="im-dc-sex" style="width:120px;padding:8px 10px" onchange="imRenderDataCenter()">
               <option value="">全部性別</option><option value="M">♂ 公</option><option value="F">♀ 母</option><option value="U">未知</option>
             </select>
@@ -777,9 +813,9 @@
       <!-- IM: DASHBOARD -->
       <div class="page" id="page-im-dashboard">
         <div class="page-title">內部管理總覽</div>
-        <div class="page-sub">蛇隻、銷售、交配、鼠量概況</div>
+        <div class="page-sub">今天要處理的事，和蛇隻、銷售、交配概況</div>
+        <section class="today-full" id="im-dash-today" aria-label="今天要處理"></section>
         <div id="im-kpi-row" style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:24px;"></div>
-        <div id="im-dash-alerts"></div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;">
           <div style="background:white;border:1px solid rgba(181,115,58,0.12);border-radius:8px;overflow:hidden">
             <div style="padding:12px 16px;border-bottom:1px solid rgba(181,115,58,0.12);font-size:11px;letter-spacing:2px;color:var(--muted);text-transform:uppercase">待售蛇</div>
@@ -835,7 +871,7 @@
         </div>
         <div class="page-sub" id="im-males-sub"></div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種…" id="im-q-males" oninput="imRenderTable('males')">
+          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種、編號…" id="im-q-males" oninput="imRenderTable('males')">
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-males-species" onchange="imRenderTable('males')"><option value="">全部物種</option><option>球蟒</option><option>紅尾蚺</option><option>玉米蛇</option><option>王蛇</option><option>豹紋守宮</option></select>
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-males-owner" onchange="imRenderTable('males')"><option value="">全部所有人</option><option>有剛</option><option>宣恩</option><option>Neil</option></select>
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-males-status" onchange="imRenderTable('males')"><option value="">全部狀態</option><option>安全穩定</option><option>隔離中</option></select>
@@ -853,7 +889,7 @@
         </div>
         <div class="page-sub" id="im-females-sub"></div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種…" id="im-q-females" oninput="imRenderTable('females')">
+          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種、編號…" id="im-q-females" oninput="imRenderTable('females')">
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-females-species" onchange="imRenderTable('females')"><option value="">全部物種</option><option>球蟒</option><option>紅尾蚺</option><option>玉米蛇</option><option>王蛇</option><option>豹紋守宮</option></select>
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-females-owner" onchange="imRenderTable('females')"><option value="">全部所有人</option><option>有剛</option><option>宣恩</option><option>Neil</option></select>
         </div>
@@ -1482,8 +1518,9 @@
       <!-- IM: KPI -->
       <div class="page" id="page-im-kpi">
         <div class="page-title">📈 母蛇 KPI</div>
-        <div class="page-sub">生蛋數量 · 廢蛋數量</div>
+        <div class="page-sub">每隻母蛇的產蛋紀錄：預計哪幾天孵化、孵出幾隻。</div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+          <input class="form-input" style="width:200px;padding:7px 10px" id="kpi-q" type="search" placeholder="搜尋母蛇…" aria-label="搜尋母蛇" oninput="imRenderKPI()">
           <select class="form-select" style="width:120px;padding:7px 10px" id="kpi-f-owner" onchange="imRenderKPI()"><option value="">全部所有人</option><option>有剛</option><option>宣恩</option><option>Neil</option></select>
           <select class="form-select" style="width:100px;padding:7px 10px" id="kpi-f-year" onchange="imRenderKPI()"><option value="">全部年份</option></select>
         </div>
@@ -1493,16 +1530,42 @@
       <!-- IM: SEED -->
       <div class="page" id="page-im-seed">
         <div class="page-title">備份與還原</div>
-        <div class="page-sub">先保存目前資料，再以原文件ID合併匯入JSON；不會刪除備份以外的資料。</div>
+        <div class="page-sub">下載一份全部資料存起來；資料不見的時候，從備份檔挑要補回的。</div>
         <div class="form-card" style="max-width:720px">
-          <p style="font-size:13px;line-height:1.8">每次上限400筆，較大的備份請按集合分檔。資料含私人紀錄，請自行妥善保存；檔案不會上傳到其他服務。</p>
-          <label class="form-label" for="im-restore-file">1. 選擇JSON備份（只檢查，不會立即寫入）</label>
-          <input id="im-restore-file" type="file" accept=".json,application/json" style="margin:10px 0 16px;display:block">
-          <button type="button" id="im-export-backup" class="submit-btn">2. 下載目前資料備份</button>
-          <label style="display:block;margin:16px 0;font-size:13px"><input id="im-backup-confirmed" type="checkbox"> 我已確認目前資料備份下載成功，並保存好檔案</label>
-          <div id="im-seed-progress" style="display:none;margin:12px 0"><div id="im-seed-status" role="status" style="font-size:13px;line-height:1.8"></div></div>
-          <div id="im-seed-result" style="display:none"></div>
-          <button type="button" class="submit-btn" id="im-seed-btn" disabled onclick="imRunSeed()">3. 確認合併還原</button>
+          <div class="backup-title">下載備份</div>
+          <p class="backup-last" id="im-backup-last" role="status">正在看上次備份的時間…</p>
+          <button type="button" id="im-export-backup" class="submit-btn">下載備份</button>
+          <p class="backup-note">裡面有客人和價錢這些私人資料，請存在自己的手機、電腦或雲端硬碟，不要傳給別人。照片不在檔案裡，只記照片的網址。</p>
+
+          <div class="backup-block">
+            <div class="backup-title">從備份檔補回</div>
+            <p class="backup-note">選檔案只會先比對，不會馬上改資料。</p>
+            <label class="form-label" for="im-restore-file">選擇備份檔（.json）</label>
+            <input id="im-restore-file" type="file" accept=".json,application/json" style="margin:6px 0 12px;display:block;max-width:100%">
+          </div>
+          <div id="im-seed-progress" hidden><div id="im-seed-status" role="status"></div></div>
+
+          <div id="im-restore-missing" hidden>
+            <input class="form-input" id="im-restore-search" type="search" placeholder="搜尋編號、名字、所有人…" aria-label="搜尋備份裡的資料">
+            <div class="restore-tools">
+              <button type="button" class="action-btn" id="im-restore-pick-all">全選</button>
+              <button type="button" class="action-btn" id="im-restore-pick-none">全部取消</button>
+            </div>
+            <div id="im-restore-list" class="restore-list"></div>
+            <button type="button" class="submit-btn" id="im-restore-missing-btn" disabled>先勾選要補回的資料</button>
+          </div>
+
+          <details id="im-restore-all" class="restore-all" hidden>
+            <summary>進階：整批蓋回備份那時候的樣子</summary>
+            <p class="backup-note" id="im-restore-all-note"></p>
+            <ol class="backup-note">
+              <li>先存一份現在的資料，蓋錯了還救得回來。</li>
+              <li>確認檔案存好了，再勾下面這格。</li>
+            </ol>
+            <button type="button" id="im-restore-safety" class="action-btn" style="padding:9px 16px;font-size:13px">先下載現在的資料</button>
+            <label class="restore-confirm"><input id="im-backup-confirmed" type="checkbox"> 現在的資料已經下載並存好了</label>
+            <button type="button" class="submit-btn" id="im-seed-btn" disabled onclick="imRunSeed()">整批蓋回</button>
+          </details>
 
           <div style="margin-top:24px;padding-top:20px;border-top:1px solid rgba(181,115,58,0.15)">
             <div style="font-weight:600;color:var(--brown);margin-bottom:6px;font-size:13px">🐭 補齊鼠種規格</div>
@@ -1527,7 +1590,7 @@
             1. <b>批次上傳：</b>勾選要上架的球蟒，再按「匯出已選 CSV」；只會匯出你勾選的個體<br>
             2. CSV 欄位完全依照 ScaleSwap 官方 Ball Python 範本；上傳後會先建立為 Coming Soon，再到 ScaleSwap 補照片並改成 Active<br>
             3. 仍可點擊個體「展開」，使用原本逐欄「📋 複製」方式刊登<br>
-            4. 匯出成功後，本瀏覽器會標記「已匯出」，再次匯出同一隻時會先提醒，降低重複上傳風險
+            4. 匯出成功後會標記「已匯出」，手機和電腦都看得到；再次匯出同一隻時會先提醒，降低重複上傳風險
           </div>
         </div>
 
@@ -1545,7 +1608,7 @@
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
             <div>
               <div style="font-size:13px;font-weight:700;color:var(--brown);margin-bottom:3px;">📦 ScaleSwap CSV 批次匯出</div>
-              <div style="font-size:11px;color:var(--muted);line-height:1.6;">僅球蟒可勾選；已匯出標記只儲存在這台瀏覽器，不會改動資料庫。</div>
+              <div style="font-size:11px;color:var(--muted);line-height:1.6;">僅球蟒可勾選；「已匯出」標記手機和電腦會同步（存在後台設定，不會改動蛇的資料）。<span id="ss-sync-state" style="color:#b0582a"></span></div>
             </div>
             <div id="ss-selected-count" style="font-size:12px;font-weight:700;color:var(--copper);">已選 0 隻</div>
           </div>
@@ -2046,6 +2109,7 @@ function normalizeSnakeSex(snake) {
   <div class="modal" style="width:520px;max-height:90vh;overflow-y:auto;">
     <div class="modal-title">編輯個體</div>
     <div id="edit-data-center-note" style="display:none;margin-bottom:12px;padding:9px 11px;background:#f7f2e9;border:1px solid rgba(181,115,58,.22);border-radius:7px;font-size:10px;line-height:1.6;color:var(--muted)">🔒 這筆由資料中心管理。個體主資料與原價不可在官網編輯器修改；請回資料中心／銷售紀錄修改。中文名稱、體重與是否接受冷凍可在這裡修改，並同步到銷售紀錄及資料中心；也可直接生成標籤圖。</div>
+    <div id="edit-private-amounts" hidden style="margin-bottom:12px;padding:9px 11px;background:#f7f2e9;border:1px solid rgba(181,115,58,.22);border-radius:7px;font-size:12px;line-height:1.6;color:var(--brown)"></div>
     <div style="margin-bottom:16px;">
       <label class="form-label">照片／標籤圖</label>
       <div id="edit-label-generator-entry" onclick="openEditLabelGenerator()" style="border:2px dashed rgba(181,115,58,0.3);border-radius:8px;padding:16px;text-align:center;cursor:pointer;background:var(--cream);margin-bottom:12px;">

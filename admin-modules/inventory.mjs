@@ -4,11 +4,25 @@ import { createHatchOnce } from './reliability.mjs';
 import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
+import { askConfirm, showAlert } from './ui-dialog.mjs';
+import { withPrintBar } from './print-window.mjs';
+import { autoLabelTables } from './table-labels.mjs';
+import { SS_EXPORTS_DOC, cleanMarks, planExportSync } from './scaleswap-sync.mjs';
+import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN, labelCropRect, panCrop, zoomCrop, cropZoom, labelSourceFor } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
+import { todayTW } from './tw-date.mjs'; // T-0077：台灣日期，凌晨不會變成前一天
+import { copySnakeLink } from './share-link.mjs';
+import { installTodayList } from './today-ui.mjs';
+import { looseDay } from './today-list.mjs';
+import { readBackupStatus } from './backup-restore.mjs';
+import { eggRecords, legacyEggs, damClutches, statusText, eggChoices, hatchTotals, hatchWindow, laysEggs, INCUBATION, speciesKey,
+  eggDay, daysBetween, shortDay, sameYearRecord, saveHatchToDam, saveEggEdits } from './egg-hatch.mjs'; // T-0078：產蛋連出蛋
+import { suggestSire } from './hatch-sire.mjs'; // T-0077：出蛋登記依交配紀錄帶入公蛇
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
 import { getApp } from "./firebase-bridge.mjs";
 
+autoLabelTables(); // T-0076：手機上表格卡片每格前面補欄位名稱
 // Reuse the already-initialized app from the first script block
 const db2 = getFirestore(getApp('admin-app'));
 
@@ -43,7 +57,7 @@ const IM_SECTION_CACHE_MS = 20000;
 // ── DATA CENTER COMPATIBILITY LAYER / LOAD ALL ─────────────
 function imDcCodeOf(r){ return String(r?.code || r?.saleId || r?.selfBreedId || '').trim(); }
 function imDcMergeMissing(master, src){
-  const keys=['owner','species','gene','nameZh','sex','birth','year','arrivalDate','cost','source','status','sireA','damB','sireId','damId','sireOwner','damOwner','frozen','nature','weight','note','photos','imgUrl','labelImageUrl','labelUpdatedAt','eggRecords','totalEggs','deadFetus','pairPri','pairAlt','pairCount'];
+  const keys=['owner','species','gene','nameZh','sex','birth','year','arrivalDate','cost','source','status','sireA','damB','sireId','damId','sireOwner','damOwner','frozen','nature','weight','note','photos','imgUrl','labelImageUrl','labelUpdatedAt','labelSource','eggRecords','totalEggs','deadFetus','pairPri','pairAlt','pairCount'];
   keys.forEach(k=>{
     const empty = master[k]===undefined || master[k]===null || master[k]==='' || (Array.isArray(master[k])&&master[k].length===0);
     if(empty && src[k]!==undefined && src[k]!==null && src[k]!=='') master[k]=src[k];
@@ -285,13 +299,25 @@ window.imSetDataCenterArchiveMode=(flag)=>{
   IM_DC_ARCHIVE_MODE=!!flag;
   imRenderDataCenter();
 };
+// T-0076：資料中心上方數字卡片的快速篩選。
+window.imDcQuickFilter=key=>{
+  const sex=document.getElementById('im-dc-sex'), kind=document.getElementById('im-dc-kind');
+  IM_DC_ARCHIVE_MODE=key==='archive';
+  if(sex) sex.value=(key==='M'||key==='F')?key:'';
+  if(kind) kind.value=key==='breeder'?'breeder':'';
+  imRenderDataCenter();
+};
+window.imClearDataCenterFilters=()=>{
+  ['im-dc-q','im-dc-sex','im-dc-kind'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  imRenderDataCenter();   // 留在目前的現役／封存庫，只清搜尋和篩選
+};
 window.imArchiveHistoricalSold=async()=>{
   try{
     await imLoadSalesFast(false);
     const sold=(IM.sales||[]).filter(r=>r.status==='到貨、結案');
     if(!sold.length){window.showToast('沒有需要整理的歷史已售出資料');return;}
     const unsettled=sold.filter(r=>(Number(r.fund)||0)>0 && r.fundPaid!==true).length;
-    if(!confirm(`找到 ${sold.length} 筆「到貨、結案」紀錄。\n\n將會：\n1. 把對應個體移到資料中心封存庫（不刪除任何原始資料）\n2. 公基金已繳或免繳的交易移到「已歸檔」\n3. 尚未繳公基金的 ${unsettled} 筆仍留在銷售工作區\n\n確定整理？`)) return;
+    if(!await askConfirm(`找到 ${sold.length} 筆「到貨、結案」紀錄。\n\n將會：\n1. 把對應個體移到資料中心封存庫（不刪除任何原始資料）\n2. 公基金已繳或免繳的交易移到「已歸檔」\n3. 尚未繳公基金的 ${unsettled} 筆仍留在銷售工作區\n\n確定整理？`)) return;
     const now=new Date().toISOString();
     let individuals=0,cases=0;
     for(const s of sold){
@@ -337,7 +363,7 @@ window.imArchiveAnimal=async(type,id)=>{
 
 window.imRestoreArchivedAnimal=async(type,id)=>{
   try{
-    if(!confirm('確定把這隻個體還原到現役資料？歷史銷售案件仍會保留在歸檔中。')) return;
+    if(!await askConfirm('確定把這隻個體還原到現役資料？歷史銷售案件仍會保留在歸檔中。')) return;
     if(type==='males'||type==='females'){
       await updateDoc(doc(db2,COL[type],id),{archived:false,archiveReason:'',archiveDate:'',restoredAt:new Date().toISOString()});
     }else if(type==='sales'){
@@ -348,7 +374,7 @@ window.imRestoreArchivedAnimal=async(type,id)=>{
 };
 window.imRestoreArchivedSale=async(id)=>{
   try{
-    if(!confirm('確定把這筆交易移回銷售工作區？這不會自動把已售出個體還原成現役種蛇。')) return;
+    if(!await askConfirm('確定把這筆交易移回銷售工作區？這不會自動把已售出個體還原成現役種蛇。')) return;
     await updateDoc(doc(db2,COL.sales,id),{archived:false,archiveReason:'',archivedAt:'',restoredAt:new Date().toISOString()});
     await imLoadSalesFast(true); imRenderTable('sales'); window.showToast('✅ 交易已移回工作區');
   }catch(e){window.showToast('❌ 還原失敗：'+e.message);}
@@ -413,11 +439,13 @@ async function imLoadAll(force=false) {
   } finally {
     IM_LOAD_PROMISE = null;
   }
+  window.imTodayRefresh?.();
 }
 
 // 手機最常用的銷售頁只讀真正需要的 4 個 collection，
 // 不再每次連鼠量、交配、公基金參數一起抓。
-async function imLoadSalesFast(force=false) {
+// knownSite：官網個體剛讀過的話直接用，不再讀一次
+async function imLoadSalesFast(force=false, knownSite=null) {
   if (!force && IM.sales.length && (Date.now() - IM_LAST_SALES_LOAD) < IM_SALES_CACHE_MS) return;
   if (IM_SALES_LOAD_PROMISE) return IM_SALES_LOAD_PROMISE;
   IM_SALES_LOAD_PROMISE = (async () => {
@@ -426,7 +454,7 @@ async function imLoadSalesFast(force=false) {
       return snap.docs.map(d => ({ _id: d.id, ...d.data() }));
     };
     const [rawMales,rawFemales,rawSales,siteRows] = await Promise.all([
-      load(COL.males), load(COL.females), load(COL.sales), load(COL.site).catch(()=>[])
+      load(COL.males), load(COL.females), load(COL.sales), knownSite || load(COL.site).catch(()=>[])
     ]);
     IM.animals=imBuildVirtualDataCenter(rawMales,rawFemales,rawSales);
     IM.males=IM.animals.filter(a=>a._sourceType==='males'&&a.archived!==true).map(a=>({...a,_id:a._sourceId}));
@@ -442,6 +470,7 @@ async function imLoadSalesFast(force=false) {
   } finally {
     IM_SALES_LOAD_PROMISE = null;
   }
+  window.imTodayRefresh?.();
 }
 window.imLoadSalesFast = imLoadSalesFast;
 
@@ -459,6 +488,7 @@ async function imLoadBreedersFast(force=false) {
     IM_LAST_BREEDERS_LOAD=Date.now();
   })();
   try{ await IM_BREEDERS_LOAD_PROMISE; } finally { IM_BREEDERS_LOAD_PROMISE=null; }
+  window.imTodayRefresh?.();
 }
 window.imLoadBreedersFast=imLoadBreedersFast;
 
@@ -476,6 +506,7 @@ async function imLoadBreedingFast(force=false) {
     const now=Date.now(); IM_LAST_BREEDERS_LOAD=now; IM_LAST_BREEDING_LOAD=now;
   })();
   try{ await IM_BREEDING_LOAD_PROMISE; } finally { IM_BREEDING_LOAD_PROMISE=null; }
+  window.imTodayRefresh?.();
 }
 window.imLoadBreedingFast=imLoadBreedingFast;
 
@@ -495,6 +526,7 @@ async function imLoadFoodFast(force=false) {
     IM_LAST_FOOD_LOAD=Date.now();
   })();
   try{ await IM_FOOD_LOAD_PROMISE; } finally { IM_FOOD_LOAD_PROMISE=null; }
+  window.imTodayRefresh?.();
 }
 window.imLoadFoodFast=imLoadFoodFast;
 
@@ -531,14 +563,17 @@ window.imRenderDataCenter=()=>{
   (IM.sales||[]).forEach(s=>{const code=imDcCodeOf(s).toLowerCase();if(code){const arr=saleMap.get(code)||[];arr.push(s);saleMap.set(code,arr);}});
   const activeAnimals=(IM.animals||[]).filter(a=>a.archived!==true);
   const archivedAnimals=(IM.animals||[]).filter(a=>a.archived===true);
+  // T-0076：上面的數字直接當篩選：點「公蛇」只看公蛇、點「封存庫」切到封存庫。
+  const sexNow=document.getElementById('im-dc-sex')?.value||'';
+  const kindNow=document.getElementById('im-dc-kind')?.value||'';
   const cards=[
-    ['現役個體',activeAnimals.length],
-    ['公蛇',activeAnimals.filter(a=>a.sex==='M').length],
-    ['母蛇',activeAnimals.filter(a=>a.sex==='F').length],
-    ['種蛇主檔',activeAnimals.filter(a=>a.inBreederList).length],
-    ['🗃️ 封存庫',archivedAnimals.length]
+    ['all','現役個體',activeAnimals.length,!IM_DC_ARCHIVE_MODE&&!sexNow&&!kindNow],
+    ['M','公蛇',activeAnimals.filter(a=>normalizeSnakeSex(a)==='M').length,!IM_DC_ARCHIVE_MODE&&sexNow==='M'&&!kindNow],
+    ['F','母蛇',activeAnimals.filter(a=>normalizeSnakeSex(a)==='F').length,!IM_DC_ARCHIVE_MODE&&sexNow==='F'&&!kindNow],
+    ['breeder','種蛇主檔',activeAnimals.filter(a=>a.inBreederList).length,!IM_DC_ARCHIVE_MODE&&kindNow==='breeder'&&!sexNow],
+    ['archive','🗃️ 封存庫',archivedAnimals.length,IM_DC_ARCHIVE_MODE]
   ];
-  kpi.innerHTML=cards.map(([l,v])=>`<div class="im-kpi"><div class="im-kpi-label">${l}</div><div class="im-kpi-value">${v}</div></div>`).join('');
+  kpi.innerHTML=cards.map(([key,l,v,on])=>`<button type="button" class="im-kpi im-dc-kpi" aria-pressed="${on}" onclick="imDcQuickFilter('${key}')" title="只看${l.replace('🗃️ ','')}"><div class="im-kpi-label">${l}</div><div class="im-kpi-value">${v}</div></button>`).join('');
   const actBtn=document.getElementById('im-dc-active-btn'), arcBtn=document.getElementById('im-dc-archive-btn');
   if(actBtn){actBtn.style.background=IM_DC_ARCHIVE_MODE?'':'#fff4e9';actBtn.style.fontWeight=IM_DC_ARCHIVE_MODE?'':'700';}
   if(arcBtn){arcBtn.style.background=IM_DC_ARCHIVE_MODE?'#fff4e9':'';arcBtn.style.fontWeight=IM_DC_ARCHIVE_MODE?'700':'';}
@@ -561,6 +596,18 @@ window.imRenderDataCenter=()=>{
     if(kind==='saleOnly'&&a._sourceType!=='sales')return false;
     return true;
   }).sort((a,b)=>(imDcCodeOf(a)||a.gene||'').localeCompare(imDcCodeOf(b)||b.gene||''));
+  if(status&&(q||sex||kind)) status.insertAdjacentHTML('beforeend',` <span class="im-dc-showing">目前顯示 <b>${rows.length}</b> 隻<button type="button" class="im-dc-clear" onclick="imClearDataCenterFilters()">清除篩選</button></span>`);
+  // T-0076：點整列（按鈕以外的地方）就打開這隻的主資料；手機上點卡片也一樣。
+  if(!table.dataset.rowOpen){
+    table.dataset.rowOpen='1';
+    table.addEventListener('click',e=>{
+      if(e.target.closest('button,a,input,select,textarea,label')||String(window.getSelection?.()||''))return;
+      const tr=e.target.closest('tr.im-dc-row');
+      const type=tr?.dataset.openType, id=tr?.dataset.openId;
+      if(!type||!id)return;
+      if(IM_DC_ARCHIVE_MODE)imOpenArchivedAnimal(type,id);else imOpenForm(type,id);
+    });
+  }
 
   table.innerHTML=`<thead><tr>
     <th>編號</th><th>中文名稱</th><th>基因／品系</th><th>性別</th><th>體重 (g)</th><th>接受冷凍</th><th>所有人</th><th>出生</th><th>來源</th><th>標籤圖</th><th>${IM_DC_ARCHIVE_MODE?'封存資訊':'資料來源'}</th><th>銷售紀錄</th><th>操作</th>
@@ -576,7 +623,7 @@ window.imRenderDataCenter=()=>{
     const ops=IM_DC_ARCHIVE_MODE
       ?`<button class="action-btn" onclick="imOpenArchivedAnimal('${a._sourceType}','${a._sourceId}')">查看</button><button class="action-btn" onclick="imRestoreArchivedAnimal('${a._sourceType}','${a._sourceId}')">↩ 還原</button>${saleDeleteBtn}`
       :`<button class="action-btn" onclick="imOpenForm('${a._sourceType}','${a._sourceId}')">編輯主資料</button>${latest&&a._sourceType!=='sales'?`<button class="action-btn" onclick="imOpenForm('sales','${latest._id}')">銷售</button>`:''}<button class="action-btn" style="color:#7a4a18;border-color:rgba(181,115,58,.35)" onclick="imOpenArchiveAnimal('${a._sourceType}','${a._sourceId}')">封存</button>${saleDeleteBtn}`;
-    return `<tr>
+    return `<tr class="im-dc-row" data-open-type="${esc(a._sourceType)}" data-open-id="${esc(a._sourceId)}" title="點一下打開主資料">
       <td style="font-family:monospace;font-size:11px">${esc(imDcCodeOf(a)||'—')}</td>
       <td style="max-width:250px"><b>${esc(a.nameZh||'—')}</b></td>
       <td style="max-width:320px"><b>${esc(a.gene||'—')}</b><div style="font-size:9px;color:var(--muted)">${esc(a.species||'')}</div></td>
@@ -586,7 +633,7 @@ window.imRenderDataCenter=()=>{
       <td>${a.owner?ownerSpan(a.owner):'—'}</td>
       <td>${esc(a.birth||a.year||'—')}</td>
       <td style="font-size:10px;color:var(--muted)">${esc(a.source||'—')}</td>
-      <td>${a.labelImageUrl?`<a href="${esc(a.labelImageUrl)}" target="_blank" title="查看已存標籤圖"><img loading="lazy" decoding="async" src="${esc(a.labelImageUrl)}" style="width:46px;height:46px;object-fit:cover;border-radius:5px;border:1px solid rgba(181,115,58,.18)"></a>`:'<span style="font-size:10px;color:var(--muted)">—</span>'}</td>
+      <td>${a.labelImageUrl?`<a href="${esc(a.labelImageUrl)}" target="_blank" title="${a.labelSource?.plain&&a.labelSource.url===a.labelImageUrl?'目前用原圖（沒有標籤）':'查看已存標籤圖'}"><img loading="lazy" decoding="async" src="${esc(a.labelImageUrl)}" style="width:46px;height:46px;object-fit:cover;border-radius:5px;border:1px solid rgba(181,115,58,.18)"></a>`:'<span style="font-size:10px;color:var(--muted)">—</span>'}</td>
       <td>${IM_DC_ARCHIVE_MODE?`<span class="im-tag im-tag-sold">${esc(imArchiveReasonText(a.archiveReason||a.individualArchiveReason))}</span><div style="font-size:9px;color:var(--muted);margin-top:3px">${esc(imArchiveDateText(a.archiveDate||a.individualArchivedAt))}</div>`:`<span class="im-tag ${a.inBreederList?'im-tag-safe':'im-tag-avail'}">${srcLabel}</span>`}</td>
       <td>${sales.length?`${sales.length} 筆 · ${latest?saleStatusSpan(latest.status):''}`:'—'}</td>
       <td style="white-space:nowrap">${ops}</td>
@@ -632,7 +679,7 @@ window.imCopyFundAccount = async () => {
       ta.remove();
       if (typeof showToast === 'function') showToast('✅ 已複製公基金帳號');
     } catch (_) {
-      alert('公基金友感帳戶：' + account);
+      showAlert('公基金友感帳戶：' + account);
     }
   }
 };
@@ -678,6 +725,13 @@ function needQty(r, p) {
   return Math.max(0, Math.ceil(p.保險庫存週*r.weeklyUse + p.多叫數量週*r.weeklyUse - r.stock));
 }
 
+// T-0078：解除隔離日期用日期欄位，到期提醒才算得準。以前打成別的文字、看不懂的就照原樣留著
+function imIsoEndInput(value) {
+  const day = looseDay(value, todayTW());
+  return !value || day ? `<input class="form-input" id="im-f-isoEnd" type="date" value="${day}">`
+    : `<input class="form-input" id="im-f-isoEnd" value="${esc(value)}" placeholder="例：2026/12/31">`;
+}
+
 // ── RENDER TABLES ────────────────────────────────
 window.imRenderTable = (section) => {
   if (section === 'males') {
@@ -687,7 +741,7 @@ window.imRenderTable = (section) => {
     const st = (document.getElementById('im-f-males-status')||{}).value||'';
     const OWNER_ORDER = {'有剛':0,'宣恩':1,'Neil':2};
     const rows = IM.males.filter(r => {
-      const txt = (r.gene+r.species+r.owner+r.source+'').toLowerCase();
+      const txt = (r.gene+r.species+r.owner+r.source+(r.selfBreedId||'')+(r.saleId||'')+'').toLowerCase(); // T-0077：也能用編號找
       return (!q||txt.includes(q))&&(!sp||r.species===sp)&&(!ow||r.owner===ow)&&(!st||r.status===st);
     }).sort((a,b) => {
       if (!ow) {
@@ -727,7 +781,7 @@ window.imRenderTable = (section) => {
     const ow = (document.getElementById('im-f-females-owner')||{}).value||'';
     const OWNER_ORDER_F = {'有剛':0,'宣恩':1,'Neil':2};
     const rows = IM.females.filter(r => {
-      const txt = (r.gene+r.species+r.owner+r.source+(r.pairPri||'')+'').toLowerCase();
+      const txt = (r.gene+r.species+r.owner+r.source+(r.pairPri||'')+(r.selfBreedId||'')+(r.saleId||'')+'').toLowerCase(); // T-0077：也能用編號找
       return (!q||txt.includes(q))&&(!sp||r.species===sp)&&(!ow||r.owner===ow);
     }).sort((a,b) => {
       if (!ow) {
@@ -860,11 +914,11 @@ window.imRenderTable = (section) => {
     document.getElementById('im-table-breeding').innerHTML = `<thead><tr>
       <th>#</th><th>所有人</th><th>日期</th><th>公蛇</th><th></th><th>母蛇</th><th>備注</th><th>操作</th>
     </tr></thead><tbody>${rows.map((r,i)=>`<tr>
-      <td style="color:var(--muted)">${String(i+1).padStart(2,'0')}</td>
+      <td class="im-breed-index" style="color:var(--muted)">${String(i+1).padStart(2,'0')}</td>
       <td>${r.owner?ownerSpan(r.owner):'—'}</td>
       <td style="white-space:nowrap;font-size:12px">${r.date||''}</td>
       <td style="color:#4a7fb5;font-size:12px">${r.male||''}</td>
-      <td style="color:var(--copper)">×</td>
+      <td class="im-breed-x" style="color:var(--copper)">×</td>
       <td style="color:#b54a7f;font-size:12px">${r.female||''}</td>
       <td style="color:var(--muted);font-size:11px">${r.note||''}</td>
       <td style="white-space:nowrap">
@@ -909,7 +963,7 @@ window.imPrintPurchaseCertificates = (ids) => {
   const rows=(ids||[]).map(id=>(IM.sales||[]).find(r=>r._id===id)).filter(Boolean);
   if(!rows.length){ window.showToast('找不到勾選的個體資料'); return; }
   const logo=document.querySelector('.login-logo')?.src||'';
-  const today=new Date().toISOString().slice(0,10);
+  const today=todayTW();
   const pages=rows.map((r,i)=>{
     const pd=imCertDate(r.purchaseDate || r.ship || today);
     const buyer=(r.buyer||'').trim() || '—';
@@ -940,9 +994,9 @@ window.imPrintPurchaseCertificates = (ids) => {
   const w=window.open('','_blank');
   if(!w){ window.showToast('瀏覽器阻擋了列印視窗，請允許彈出式視窗'); return; }
   w.document.open();
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>hm.pythons 購買證明</title><style>
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>hm.pythons 購買證明</title><style>
     @page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#eee;font-family:"Noto Sans TC","Microsoft JhengHei",Arial,sans-serif;color:#35170e}.cert-page{width:210mm;height:297mm;padding:18mm;background:#f8f2e8;page-break-after:always}.cert-page:last-child{page-break-after:auto}.cert-frame{height:100%;background:#fff;border:1px solid #d8b992;padding:15mm;position:relative}.cert-head{display:grid;grid-template-columns:24mm 1fr auto;gap:6mm;align-items:center}.cert-logo{width:22mm;height:22mm;object-fit:contain}.brand{font-family:Georgia,serif;font-size:22px;font-weight:700}.brand-sub{font-size:8px;letter-spacing:3px;color:#b5733a;margin-top:3px}.cert-title{text-align:right}.cert-title strong{display:block;font-size:26px;font-weight:700}.cert-title span{display:block;font-size:9px;letter-spacing:3px;color:#a66532;margin-top:5px}.rule{height:1px;background:#c98d58;margin:10mm 0}.cert-grid{display:grid;grid-template-columns:1fr 1fr;gap:7mm 12mm}.cert-grid>div{border-bottom:1px solid #e4d4c1;padding-bottom:4mm;min-height:18mm}.cert-grid .wide{grid-column:1/-1}.cert-grid label,.note label{display:block;font-size:10px;letter-spacing:1.5px;color:#9a6b49;margin-bottom:2mm}.cert-grid b{font-size:17px;line-height:1.5;font-weight:600}.note{margin-top:9mm;border:1px solid #eadcca;background:#fcf8f2;padding:6mm;min-height:32mm}.note div{font-size:13px;line-height:1.8;color:#6b5344}footer{position:absolute;left:15mm;right:15mm;bottom:12mm;border-top:1px solid #e4d4c1;padding-top:4mm;text-align:center;font-size:9px;letter-spacing:1.5px;color:#a17b61}@media print{body{background:#fff}.cert-page{padding:18mm}}
-  </style></head><body>${pages}<script>window.onload=()=>{setTimeout(()=>window.print(),250)}<\/script></body></html>`);
+  </style></head><body>${pages}<script>window.onload=()=>{setTimeout(()=>window.print(),250)}<\/script></body></html>`));
   w.document.close();
 };
 
@@ -1163,7 +1217,7 @@ window.imRemoveConsignmentItem=async(batchId,index)=>{
   const b=_consignmentBatches.find(x=>x.id===batchId);
   if(!b||!b.items?.[index])return;
   const item=b.items[index];
-  if(!confirm(`確定從這張寄賣單移除「${item.nameZh||item.saleId||'這隻個體'}」？`))return;
+  if(!await askConfirm(`確定從這張寄賣單移除「${item.nameZh||item.saleId||'這隻個體'}」？`))return;
   b.items.splice(index,1);
   try{ await imPersistConsignmentData(); imRenderConsignmentPage(); window.showToast('已從寄賣單移除'); }
   catch(e){ window.showToast('❌ 移除失敗：'+e.message); }
@@ -1187,7 +1241,7 @@ window.imConsignmentUpdateItemNote=async(batchId,index,note)=>{
 };
 window.imDeleteConsignmentBatch=async(id)=>{
   const b=_consignmentBatches.find(x=>x.id===id); if(!b)return;
-  if(!confirm(`確定刪除「${b.recipient||''}」這筆寄賣交接單？`))return;
+  if(!await askConfirm(`確定刪除「${b.recipient||''}」這筆寄賣交接單？`))return;
   _consignmentBatches=_consignmentBatches.filter(x=>x.id!==id);
   try{ await imPersistConsignmentData(); imRenderConsignmentPage(); window.showToast('已刪除寄賣交接單'); }catch(e){ window.showToast('❌ 刪除失敗：'+e.message); }
 };
@@ -1202,8 +1256,8 @@ window.imPrintConsignmentHandoff=(batchId)=>{
     </tbody></table><div class="sign"><div>交付人簽收：________________________</div><div>收件人簽收：________________________</div><div>日期：________________________</div></div>
   </div></section>`;
   const w=window.open('','_blank'); if(!w){window.showToast('請允許彈出式視窗');return;}
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣展示交接單</title><style>
-  @page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#eee;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.sheet{width:210mm;height:297mm;padding:8mm 10mm;background:#f8f2e8;page-break-after:always;overflow:hidden}.sheet:last-child{page-break-after:auto}.frame{height:281mm;background:#fff;border:1px solid #d8b992;padding:7mm 8mm;overflow:hidden}header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4mm;border-bottom:1px solid #c98d58;padding-bottom:3mm}h1{margin:0;font-size:18px;font-weight:700;line-height:1.15}header small{display:block;color:#a66532;letter-spacing:1.4px;margin-top:1.5px;font-size:8.5px}header>strong{font-size:11px;color:#7a4a18}.meta{display:flex;gap:7mm;flex-wrap:wrap;padding:3mm 0;font-size:9px;line-height:1.2}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.4px;line-height:1.22}th,td{border:1px solid #dfd0be;padding:1.35mm 1.1mm;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere}th{background:#fbf5ed;font-size:7.2px;white-space:nowrap}.sell-check{white-space:nowrap;line-height:1.45;font-size:7.1px}.sign{display:grid;grid-template-columns:1fr 1fr;column-gap:10mm;row-gap:4mm;margin-top:5mm;font-size:9px}.sign div:last-child{grid-column:1/-1}.sheet table th:nth-child(1),.sheet table td:nth-child(1){width:4.5%}.sheet table th:nth-child(2),.sheet table td:nth-child(2){width:12.5%}.sheet table th:nth-child(3),.sheet table td:nth-child(3){width:15%}.sheet table th:nth-child(4),.sheet table td:nth-child(4){width:5.5%}.sheet table th:nth-child(5),.sheet table td:nth-child(5){width:24%}.sheet table th:nth-child(6),.sheet table td:nth-child(6){width:11%}.sheet table th:nth-child(7),.sheet table td:nth-child(7){width:15%}.sheet table th:nth-child(8),.sheet table td:nth-child(8){width:12.5%}@media print{html,body{background:#fff}.sheet{break-after:page}.sheet:last-child{break-after:auto}}</style></head><body>${copy('我方留存')}${copy('寄賣方留存')}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣展示交接單</title><style>
+  @page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#eee;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.sheet{width:210mm;height:297mm;padding:8mm 10mm;background:#f8f2e8;page-break-after:always;overflow:hidden}.sheet:last-child{page-break-after:auto}.frame{height:281mm;background:#fff;border:1px solid #d8b992;padding:7mm 8mm;overflow:hidden}header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4mm;border-bottom:1px solid #c98d58;padding-bottom:3mm}h1{margin:0;font-size:18px;font-weight:700;line-height:1.15}header small{display:block;color:#a66532;letter-spacing:1.4px;margin-top:1.5px;font-size:8.5px}header>strong{font-size:11px;color:#7a4a18}.meta{display:flex;gap:7mm;flex-wrap:wrap;padding:3mm 0;font-size:9px;line-height:1.2}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.4px;line-height:1.22}th,td{border:1px solid #dfd0be;padding:1.35mm 1.1mm;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere}th{background:#fbf5ed;font-size:7.2px;white-space:nowrap}.sell-check{white-space:nowrap;line-height:1.45;font-size:7.1px}.sign{display:grid;grid-template-columns:1fr 1fr;column-gap:10mm;row-gap:4mm;margin-top:5mm;font-size:9px}.sign div:last-child{grid-column:1/-1}.sheet table th:nth-child(1),.sheet table td:nth-child(1){width:4.5%}.sheet table th:nth-child(2),.sheet table td:nth-child(2){width:12.5%}.sheet table th:nth-child(3),.sheet table td:nth-child(3){width:15%}.sheet table th:nth-child(4),.sheet table td:nth-child(4){width:5.5%}.sheet table th:nth-child(5),.sheet table td:nth-child(5){width:24%}.sheet table th:nth-child(6),.sheet table td:nth-child(6){width:11%}.sheet table th:nth-child(7),.sheet table td:nth-child(7){width:15%}.sheet table th:nth-child(8),.sheet table td:nth-child(8){width:12.5%}@media print{html,body{background:#fff}.sheet{break-after:page}.sheet:last-child{break-after:auto}}</style></head><body>${copy('我方留存')}${copy('寄賣方留存')}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`));
   w.document.close();
 };
 
@@ -1225,7 +1279,7 @@ function imOpenConsignmentLabelPrint(items){
   const labels=(items||[]).map(r=>`<section class="label"><div class="code">${imConsignmentEsc(r.saleId||'—')} · ${imConsignmentEsc(imConsignmentSex(r.sex))}</div><div class="zh">${imConsignmentEsc(r.nameZh||'—')}</div><div class="gene">${imConsignmentEsc(r.nameEn||r.gene||'—')}</div><div class="price">${imConsignmentMoney(r.originalPrice)}</div></section>`).join('');
   const w=window.open('','_blank');
   if(!w){window.showToast('請允許彈出式視窗');return;}
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣盒標</title><style>@page{size:60mm 40mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.label{width:60mm;height:40mm;padding:4mm 5mm;page-break-after:always;position:relative;border:.3mm solid #d8b992}.label:last-child{page-break-after:auto}.code{font-size:10px;font-weight:700}.zh{font-size:12px;font-weight:800;margin-top:2mm}.gene{font-size:8.5px;line-height:1.3;margin-top:1.5mm;max-height:10mm;overflow:hidden}.price{position:absolute;right:5mm;bottom:4mm;font-size:16px;font-weight:800;color:#b5733a}</style></head><body>${labels}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣盒標</title><style>@page{size:60mm 40mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.label{width:60mm;height:40mm;padding:4mm 5mm;page-break-after:always;position:relative;border:.3mm solid #d8b992}.label:last-child{page-break-after:auto}.code{font-size:10px;font-weight:700}.zh{font-size:12px;font-weight:800;margin-top:2mm}.gene{font-size:8.5px;line-height:1.3;margin-top:1.5mm;max-height:10mm;overflow:hidden}.price{position:absolute;right:5mm;bottom:4mm;font-size:16px;font-weight:800;color:#b5733a}</style></head><body>${labels}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`));
   w.document.close();
 }
 
@@ -1302,7 +1356,7 @@ window.imToggleFundPaid=async(id)=>{
   }catch(e){window.showToast('❌ 更新失敗：'+e.message);}
 };
 window.imOpenFundExpense=(id='')=>{
-  const r=(IM_FUND_EXPENSES||[]).find(x=>x._id===id)||{}; const today=new Date().toISOString().slice(0,10);
+  const r=(IM_FUND_EXPENSES||[]).find(x=>x._id===id)||{}; const today=todayTW();
   document.getElementById('im-modal-body').innerHTML=`<div class="im-modal-title">${id?'編輯':'新增'}公基金支出</div><div class="im-form-grid"><div class="form-group"><label class="form-label">日期 *</label><input class="form-input" type="date" id="im-f-fund-exp-date" value="${esc(r.date||today)}"></div><div class="form-group"><label class="form-label">金額 (NT$) *</label><input class="form-input" type="number" min="1" id="im-f-fund-exp-amount" value="${r.amount||''}"></div><div class="form-group im-form-full"><label class="form-label">用途 *</label><input class="form-input" id="im-f-fund-exp-purpose" value="${esc(r.purpose||'')}"></div><div class="form-group"><label class="form-label">經手人</label><select class="form-select" id="im-f-fund-exp-handler"><option value="">未指定</option>${['有剛','宣恩','Neil'].map(o=>`<option ${r.handler===o?'selected':''}>${o}</option>`).join('')}</select></div><div class="form-group im-form-full"><label class="form-label">備註</label><input class="form-input" id="im-f-fund-exp-note" value="${esc(r.note||'')}"></div></div><div class="im-form-actions"><button class="im-btn-cancel" onclick="imCloseModal()">取消</button><button class="submit-btn" style="width:auto;padding:8px 24px" onclick="imSaveFundExpense('${id}')">儲存</button></div>`;
   document.getElementById('im-modal-overlay').classList.add('show');
 };
@@ -1326,7 +1380,7 @@ window.imSaveFundExpense=async(id='')=>{
   }
 };
 window.imDeleteFundExpense=async(id)=>{
-  if(!confirm('確定刪除此筆支出？'))return;
+  if(!await askConfirm('確定刪除此筆支出？'))return;
   const old=[...(IM_FUND_EXPENSES||[])];
   IM_FUND_EXPENSES=IM_FUND_EXPENSES.filter(x=>x._id!==id);
   try{
@@ -1455,6 +1509,7 @@ async function imPropagateFoodSharedFields(masterRow, oldKey='') {
 // ── FOOD RENDER ──────────────────────────────────
 window.imRenderFood = async () => {
   await imLoadFoodFast(false);
+  window.imTodayRefresh?.(); // 改庫存、用量後會重畫這頁；「今天要處理」的鼠量跟著更新（T-0078）
   await imSyncFoodCatalogFromMaster();
   const owners = ['宣恩','有剛','Neil'];
   let html = '';
@@ -1700,7 +1755,7 @@ window.imPrintCombinedReport = () => {
   const today=new Date().toLocaleDateString('zh-TW');
 
   const win=window.open('','_blank');
-  win.document.write(`<html><head><title>hm.pythons 訂購單 ${today}</title>
+  win.document.write(withPrintBar(`<html><head><title>hm.pythons 訂購單 ${today}</title>
   <style>
     body{font-family:'Noto Sans TC',sans-serif;padding:24px;max-width:700px;margin:0 auto;font-size:13px}
     h2{color:#3B1A10;margin-bottom:4px}
@@ -1794,14 +1849,16 @@ window.imPrintCombinedReport = () => {
   </table>
   <br>
   <button onclick="window.print()" style="padding:8px 20px;background:#3B1A10;color:#EDD4A8;border:none;border-radius:4px;cursor:pointer;font-size:13px">🖨️ 列印 / 存 PDF</button>
-  </body></html>`);
+  </body></html>`));
   win.document.close();
 };
 
 // ── DASHBOARD ────────────────────────────────────
 window.imRenderDashboard = async () => {
-  if (!IM.males.length && !IM.females.length) await imLoadAll();
-  const isoAll = [...IM.males,...IM.females].filter(r=>r.status==='隔離中');
+  window.imTodayRefresh?.();
+  // 只看過銷售或公母頁的話，交配和鼠量還沒讀，這裡要整批讀過才算（T-0078）
+  if (Date.now() - IM_LAST_FULL_LOAD > IM_SECTION_CACHE_MS) await imLoadAll();
+  const isoAll = [...IM.males.map(r=>({...r,_kind:'males'})),...IM.females.map(r=>({...r,_kind:'females'}))].filter(r=>r.status==='隔離中');
   const sold = IM.sales.filter(r=>r.status==='到貨、結案');
   const avail = IM.sales.filter(r=>r.status==='待售');
   const rev = sold.reduce((s,r)=>s+(r.price||0),0);
@@ -1814,14 +1871,6 @@ window.imRenderDashboard = async () => {
     {l:'已結案銷售額',v:fmtMoney(rev),s:`公基金累計 ${fmtMoney(fund)}`},
   ].map(k=>`<div class="im-kpi"><div class="im-kpi-label">${k.l}</div><div class="im-kpi-value">${k.v}</div><div class="im-kpi-sub">${k.s}</div></div>`).join('');
 
-  // alerts
-  const lowAlerts = [];
-  Object.entries(IM.foodParams).forEach(([owner,p]) => {
-    IM.foodRows.filter(r=>r.owner===owner).forEach(r=>{ if(isLow(r,p)) lowAlerts.push(`${owner}：${r.type} ${r.size}`); });
-  });
-  document.getElementById('im-dash-alerts').innerHTML = lowAlerts.length
-    ? `<div class="im-alert">⚠️ 低庫存：${lowAlerts.join('、')}</div>` : '';
-
   document.getElementById('im-dash-avail').innerHTML = `<thead><tr style="background:var(--cream)"><th style="padding:8px 12px;color:var(--muted);font-size:11px">所有人</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">基因</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">售價</th></tr></thead>
   <tbody>${avail.map(r=>`<tr style="border-bottom:1px solid rgba(181,115,58,0.07)">
     <td style="padding:8px 12px">${ownerSpan(r.owner)}</td>
@@ -1832,8 +1881,8 @@ window.imRenderDashboard = async () => {
   document.getElementById('im-dash-iso').innerHTML = `<thead><tr style="background:var(--cream)"><th style="padding:8px 12px;color:var(--muted);font-size:11px">所有人</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">基因</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">解隔日</th></tr></thead>
   <tbody>${isoAll.map(r=>`<tr style="border-bottom:1px solid rgba(181,115,58,0.07)">
     <td style="padding:8px 12px">${ownerSpan(r.owner)}</td>
-    <td style="padding:8px 12px;font-size:11px">${r.gene||''}</td>
-    <td style="padding:8px 12px;font-size:11px;color:#8b5e10">${r.isoEnd||'—'}</td>
+    <td style="padding:8px 12px;font-size:11px"><button type="button" class="today-link" style="padding:4px 0;font-size:12px;text-align:left" onclick="imOpenForm('${r._kind}','${esc(r._id)}')">${esc(r.nameZh||r.gene||'未命名個體')}</button></td>
+    <td style="padding:8px 12px;font-size:11px;color:#8b5e10">${esc(r.isoEnd||'沒填')}</td>
   </tr>`).join('')||'<tr><td colspan="3" style="padding:16px;text-align:center;color:var(--muted)">無</td></tr>'}</tbody>`;
 
   const recent = [...IM.breeding].reverse().slice(0,8);
@@ -1849,6 +1898,8 @@ window.imRenderDashboard = async () => {
 // 個體照片：陣列（可單張可多張）。親代照片：單張 sireAImg / damBImg
 window._imPhotos = [];      // 個體照片陣列
 window._imLabelImageUrl = ''; // 已存的標籤圖，可直接當個體主圖
+window._imPhotoLabels = []; // T-0075：自動做的標籤圖 {url 標籤圖, src 原圖, strip, logo, text, code, gene}
+window._imPhotoSex = 'U';
 window._imParentImg = { sireAImg:'', damBImg:'' };
 
 // 個體照片：產生 HTML
@@ -1856,7 +1907,7 @@ function imPhotosHtml() {
   const labelUrl=window._imLabelImageUrl||'';
   return `
   <div class="form-group im-form-full">
-    <label class="form-label">個體照片（可上傳多張，拖曳可排序，第一張為主圖）</label>
+    <label class="form-label">個體照片（最多 ${MAX_PHOTOS} 張，第一張是主圖；上傳後會自動做成標籤圖：右邊色條、logo、編號和英文名。點照片可以放大，也能拖曳調整正方形範圍、換色條、logo 和字的顏色）</label>
     ${labelUrl?`<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin-bottom:8px;background:#faf7f2;border:1px solid rgba(181,115,58,.18);border-radius:7px">
       <img loading="lazy" decoding="async" src="${esc(labelUrl)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px;border:1px solid rgba(181,115,58,.22)">
       <div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--brown)">🎨 已有標籤圖</div><div style="font-size:10px;color:var(--muted);margin-top:2px">可直接拿這張當個體主圖，不用再下載後重新上傳。</div></div>
@@ -1908,10 +1959,11 @@ function imRenderPhotos() {
   if (!window._imPhotos.length) { grid.innerHTML = '<span style="font-size:12px;color:#999">尚無照片</span>'; return; }
   grid.innerHTML = window._imPhotos.map((url,i)=>`
     <div class="im-photo-cell" draggable="true" data-idx="${i}"
-      style="position:relative;width:80px;height:80px;border-radius:8px;overflow:hidden;border:${i===0?'2px solid var(--copper)':'1px solid #ddd'};cursor:grab">
-      <img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover" draggable="false">
-      ${i===0?'<span style="position:absolute;top:0;left:0;background:var(--copper);color:#fff;font-size:9px;padding:1px 5px;border-bottom-right-radius:6px">主圖</span>':''}
+      style="position:relative;width:96px;height:96px;border-radius:8px;overflow:hidden;border:${i===0?'2px solid var(--copper)':'1px solid #ddd'};cursor:grab">
+      <img src="${esc(url)}" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in" draggable="false" loading="lazy" decoding="async" alt="第 ${i+1} 張照片" title="點一下放大，看官網的樣子" onclick="imPreviewPhoto(${i})">
+      ${i===0?'<span style="position:absolute;top:0;left:0;background:var(--copper);color:#fff;font-size:9px;padding:1px 5px;border-bottom-right-radius:6px">主圖</span>':`<button type="button" class="im-photo-tag" onclick="imMakeMainPhoto(${i})" title="改成第一張（主圖）">設主圖</button>`}
       <button type="button" onclick="imRemovePhoto(${i})" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:none;background:rgba(0,0,0,0.6);color:#fff;font-size:12px;line-height:1;cursor:pointer">×</button>
+      ${imIsLabelPhoto(url)?`<button type="button" class="im-photo-wm on" onclick="imPreviewPhoto(${i})" title="已經是標籤圖，點一下放大，可以調整正方形範圍、換色條、logo 和字的顏色">✓ 標籤圖</button>`:`<button type="button" class="im-photo-wm" onclick="imMakePhotoLabel(${i})" title="這張是原圖，點一下做成標籤圖">＋ 標籤圖</button>`}
     </div>`).join('');
   // 拖曳排序
   let dragIdx = null;
@@ -1932,23 +1984,358 @@ function imRenderPhotos() {
 }
 
 // 上傳個體照片（支援多選）
-window.imAddPhotos = async (input) => {
-  const files = Array.from(input.files||[]);
-  if (!files.length) return;
-  const status = document.getElementById('im-photos-status');
-  let ok = 0, fail = 0;
-  for (let i=0;i<files.length;i++) {
-    if (status) status.textContent = `上傳中… (${i+1}/${files.length})`;
-    const url = await imUploadToCloudinary(files[i]);
-    if (url) { window._imPhotos.push(url); imRenderPhotos(); ok++; }
-    else fail++;
+// T-0075：每張照片上傳時自動做成標籤圖（右邊色條、logo、編號、英文名），跟「生成標籤圖」同一套畫法。
+// 原圖也一起存起來；之後換色條、logo、字的顏色，或編號、英文名改了，都用原圖重做。
+function imPhotoLabelMeta() {
+  const code = (document.getElementById('im-f-saleId')?.value || '').trim();
+  const gene = labelGeneLine(document.getElementById('im-f-gene')?.value || '', window._imPhotoSex);
+  return { code, gene };
+}
+// 用「生成標籤圖」做的那張也算標籤圖，不要再疊一次
+const imIsLabelPhoto = url => !!labelFor(window._imPhotoLabels, url) || (!!url && url === window._imLabelImageUrl);
+
+function imLoadImage(src) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    if (/^https?:/i.test(src)) im.crossOrigin = 'anonymous'; // Cloudinary 允許跨站讀圖，畫進 canvas 後才能存成新圖
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error('照片載入失敗'));
+    im.src = src;
+  });
+}
+// 本來就是標籤圖的照片（左下角已經有 HM logo）不要再做一次，不然會疊兩層字
+let _labelLogoMask = null;
+async function imLooksLikeLabel(img) {
+  const N = 24;
+  if (!_labelLogoMask) {
+    const logo = await labelLogoImage('gray');
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(logo, 0, 0, N, N);
+    const d = x.getImageData(0, 0, N, N).data;
+    _labelLogoMask = Array.from({ length: N * N }, (_, k) => d[k * 4 + 3] / 255);
   }
-  if (status) status.textContent = fail ? `⚠️ 成功 ${ok} 張，失敗 ${fail} 張` : '✅ 完成';
-  setTimeout(()=>{ if(status) status.textContent=''; }, 3000);
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, S = Math.min(w, h);
+  if (!S) return false;
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  // 跟 labelRenderTo 一樣：照片從下面裁成正方形，logo 在左下角
+  x.drawImage(img, S * 10 / 1280, h - S + S * 1057 / 1280, S * 221 / 1280, S * 221 / 1280, 0, 0, N, N);
+  const d = x.getImageData(0, 0, N, N).data;
+  const b = Array.from({ length: N * N }, (_, k) => (d[k * 4] + d[k * 4 + 1] + d[k * 4 + 2]) / 3);
+  return Math.abs(logoMatch(_labelLogoMask, b)) >= LOGO_MATCH_MIN;
+}
+async function imDrawPhotoLabel(img, meta, options) {
+  const canvas = document.createElement('canvas');
+  await labelRenderTo(canvas, img, { ...cleanLabelOptions(options), code: meta.code, gene: meta.gene, sampleMax: 1600 });
+  return canvas;
+}
+async function imUploadLabelCanvas(canvas, code) {
+  const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(new Error('無法產生圖片')), 'image/jpeg', 0.92));
+  const safeCode = String(code || 'hm_pythons').replace(/[^0-9A-Za-z_-]+/g, '_');
+  const url = await imUploadToCloudinary(new File([blob], `${safeCode}_labeled.jpg`, { type: 'image/jpeg' }));
+  if (!url) throw new Error('標籤圖上傳失敗');
+  return url;
+}
+// 一張照片：先在瀏覽器畫好標籤圖，再把原圖和標籤圖一起上傳
+async function imAddOnePhoto(file, meta) {
+  const local = URL.createObjectURL(file);
+  try {
+    const img = await imLoadImage(local).catch(e => { console.warn('[T-0075] 照片讀不出來', e); return null; });
+    // 本來就是標籤圖（左下已經有 logo）：照原樣放，不再疊一次
+    const already = img ? await imLooksLikeLabel(img).catch(() => false) : false;
+    const canvas = img && !already ? await imDrawPhotoLabel(img, meta).catch(e => { console.warn('[T-0075] 標籤圖畫不出來', e); return null; }) : null;
+    const [src, url] = await Promise.all([
+      imUploadToCloudinary(file),
+      canvas ? imUploadLabelCanvas(canvas, meta.code).catch(e => { console.warn('[T-0075]', e); return ''; }) : '',
+    ]);
+    if (!src) return null;
+    if (already) return { url: src, already: true, label: { url: src, src: '', ...cleanLabelOptions(), code: meta.code, gene: meta.gene } };
+    if (!url) return { url: src, label: null };
+    return { url, label: { url, src, ...cleanLabelOptions(), code: meta.code, gene: meta.gene } };
+  } finally {
+    URL.revokeObjectURL(local);
+  }
+}
+window.imAddPhotos = async (input) => {
+  const picked = Array.from(input.files||[]);
   input.value = '';
+  if (!picked.length) return;
+  const files = picked.slice(0, Math.max(0, MAX_PHOTOS - (window._imPhotos||[]).length));
+  if (!files.length) { window.showToast(`❌ 一隻最多 ${MAX_PHOTOS} 張照片，請先移除不要的再上傳`); return; }
+  const meta = imPhotoLabelMeta();
+  if (!meta.code) window.showToast('⚠️ 編號還沒填，標籤圖上先不會有編號；填好再按儲存，會自動補上');
+  const status = document.getElementById('im-photos-status');
+  let ok = 0, fail = 0, plain = 0, already = 0;
+  for (let i=0;i<files.length;i++) {
+    if (status) status.textContent = `做標籤圖、上傳中… (${i+1}/${files.length})`;
+    const r = await imAddOnePhoto(files[i], meta);
+    if (!r) { fail++; continue; }
+    window._imPhotos.push(r.url);
+    if (r.label) window._imPhotoLabels.push(r.label); else plain++;
+    if (r.already) already++;
+    imRenderPhotos(); ok++;
+  }
+  const extra = picked.length - files.length;
+  if (status) status.textContent = (fail ? `⚠️ 成功 ${ok} 張，失敗 ${fail} 張` : '✅ 完成')
+    + (plain ? `；${plain} 張標籤圖沒做成，先放原圖` : '')
+    + (already ? `；${already} 張本來就是標籤圖，照原樣放` : '')
+    + (extra ? `；一隻最多 ${MAX_PHOTOS} 張，另外 ${extra} 張沒有上傳` : '');
+  setTimeout(()=>{ if(status) status.textContent=''; }, (extra || plain || already) ? 6000 : 3000);
 };
 
+// 儲存前：編號或英文名改過的標籤圖，用原圖重做，官網上的字才會對
+// T-0076：照片格裡「生成標籤圖」那張換成新標籤圖或改回原圖時記下來，存檔時官網封面（labelImageUrl）跟著換
+function imMakerChainMoved(from, to, reverted) {
+  const ch = window._imMakerChain;
+  if (!ch || ch.url !== from) return;
+  ch.url = to;
+  ch.plain = !!reverted;
+  ch.source = reverted ? { src: reverted.src, ...cleanLabelOptions(reverted), code: String(reverted.code || ''), gene: String(reverted.gene || '') } : null;
+}
+function imMakerLabelPatch() {
+  const ch = window._imMakerChain, photos = window._imPhotos || [];
+  if (!ch || ch.url === ch.start || !photos.includes(ch.url)) return {};
+  if (ch.plain && ch.source) return { labelImageUrl: ch.url, labelSource: { url: ch.url, ...ch.source, plain: true }, labelUpdatedAt: serverTimestamp() };
+  const e = labelFor(window._imPhotoLabels, ch.url);
+  if (!e || !e.src) return {};
+  return { labelImageUrl: e.url, labelSource: { url: e.url, src: e.src, ...cleanLabelOptions(e), code: String(e.code || ''), gene: String(e.gene || '') }, labelUpdatedAt: serverTimestamp() };
+}
+async function imRefreshStaleLabels() {
+  const meta = imPhotoLabelMeta();
+  const stale = (window._imPhotoLabels || []).filter(e => e.src && window._imPhotos.includes(e.url) && labelIsStale(e, meta.code, meta.gene));
+  if (!stale.length) return true;
+  let failed = 0;
+  for (let k = 0; k < stale.length; k++) {
+    const e = stale[k];
+    window.showToast(`更新標籤圖上的編號和英文名… (${k+1}/${stale.length})`);
+    try {
+      const url = await imUploadLabelCanvas(await imDrawPhotoLabel(await imLoadImage(e.src), meta, e), meta.code);
+      const idx = window._imPhotos.indexOf(e.url);
+      if (idx >= 0) window._imPhotos[idx] = url;
+      imMakerChainMoved(e.url, url, null);
+      Object.assign(e, { url, code: meta.code, gene: meta.gene });
+    } catch (err) {
+      console.warn('[T-0075] 標籤圖重做失敗', err);
+      failed++;
+    }
+  }
+  imRenderPhotos();
+  if (!failed) return true;
+  return askConfirm(`有 ${failed} 張標籤圖沒更新成功，上面還是舊的編號或英文名。還是要儲存嗎？`, { ok: '還是儲存', cancel: '先不要' });
+}
+
 window.imRemovePhoto = (i) => { window._imPhotos.splice(i,1); imRenderPhotos(); };
+// T-0075：點照片放大，看到的就是官網會顯示的那張。標籤圖可以拖曳、放大調整正方形範圍，也能換色條（從照片取色）、logo 和字的顏色；原圖可以做成標籤圖。
+window.imPreviewPhoto = (i) => imOpenLabelEditor(i, false);
+window.imMakePhotoLabel = (i) => imOpenLabelEditor(i, true);
+const IM_LABEL_CHOICES = {
+  logo: [['auto','自動'],['black','黑'],['white','白'],['gray','灰']],
+  text: [['auto','自動'],['white','白'],['black','黑'],['gray','灰']],
+};
+function imOpenLabelEditor(i, makeNow) {
+  const url = window._imPhotos?.[i];
+  if (!url) return;
+  const d = document.createElement('dialog');
+  if (typeof d.showModal !== 'function') { window.open(url, '_blank', 'noopener'); return; }
+  const entry = labelFor(window._imPhotoLabels, url);
+  const manual = !entry && url === window._imLabelImageUrl;
+  const fixed = !!entry && !entry.src; // 上傳時本來就是標籤圖，沒有原圖
+  const meta = imPhotoLabelMeta();
+  const stale = labelIsStale(entry, meta.code, meta.gene);
+  const st = { ...cleanLabelOptions(entry || {}), img: null, editing: false, dirty: false, busy: false, picking: false, autoStrip: '' };
+  const name = `第 ${i+1} 張${i===0?'（主圖）':''}`;
+  const row = (key, label, items) => `<div class="im-le-row" data-key="${key}"><span class="im-le-k">${label}</span>${items}</div>`;
+  const choices = list => list.map(([v,t]) => `<button type="button" data-v="${v}">${t}</button>`).join('');
+  d.className = 'ui-dialog ui-dialog-photo im-label-editor';
+  d.innerHTML = `<form method="dialog">
+    <img alt="${esc(name)}" src="${esc(url)}">
+    <canvas hidden title="拖曳照片可以移動範圍"></canvas>
+    <p class="ui-dialog-msg"></p>
+    <div class="im-le-opts" hidden>
+      ${row('crop', '範圍', '<button type="button" data-v="">自動</button><small>放大</small><input type="range" class="im-le-zoom" min="1" max="4" step="0.05" value="1" aria-label="放大"><small>拖曳照片可以移動</small>')}
+      ${row('strip', '色條', '<button type="button" data-v="">自動</button><i class="im-le-swatch"></i><button type="button" data-act="pick">從照片取色</button>')}
+      ${row('logo', 'Logo', choices(IM_LABEL_CHOICES.logo))}
+      ${row('text', '字', choices(IM_LABEL_CHOICES.text))}
+    </div>
+    <div class="ui-dialog-btns">
+      ${entry && !fixed ? '<button type="button" class="ui-dialog-cancel" data-act="plain">改回原圖</button>' : ''}
+      ${entry ? '' : '<button type="button" class="ui-dialog-cancel" data-act="mark" hidden>標成標籤圖</button>'}
+      <button type="submit" value="close" class="ui-dialog-cancel">關閉</button>
+      ${manual || fixed ? '' : `<button type="button" class="ui-dialog-ok" data-act="go">${entry ? '套用' : '做成標籤圖'}</button>`}
+    </div>
+  </form>`;
+  const img = d.querySelector('img'), canvas = d.querySelector('canvas'), msg = d.querySelector('.ui-dialog-msg');
+  const opts = d.querySelector('.im-le-opts'), go = d.querySelector('[data-act="go"]');
+  const pick = d.querySelector('[data-act="pick"]'), zoomEl = d.querySelector('.im-le-zoom');
+  const dims = () => [st.img.naturalWidth || st.img.width, st.img.naturalHeight || st.img.height];
+  const syncZoom = () => { zoomEl.value = String(cropZoom(st.crop)); };
+  let hint = '', raf = 0, drag = null, lastDragEnd = 0;
+  const say = t => { msg.textContent = `${name}：${t}`; };
+  const sync = () => {
+    opts.querySelectorAll('.im-le-row').forEach(r => r.querySelectorAll('button[data-v]')
+      .forEach(b => b.setAttribute('aria-pressed', String(r.dataset.key === 'crop' ? !st.crop : b.dataset.v === st[r.dataset.key]))));
+    pick.setAttribute('aria-pressed', String(st.picking));
+    canvas.classList.toggle('is-picking', st.picking);
+    if (go) go.disabled = st.busy || (st.editing && (!st.img || (!!entry && !st.dirty && !stale)));
+  };
+  const render = async () => {
+    if (!st.img) return null;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    const o = cleanLabelOptions(st);
+    // 自動色條只看整張原圖，跟範圍無關；記下來，拖曳時不用每次重算
+    const used = await labelRenderTo(canvas, st.img, { ...o, strip: o.strip || st.autoStrip, code: meta.code, gene: meta.gene, sampleMax: 1600 });
+    if (!used) return null; // 有更新的一次在畫
+    if (!o.strip) st.autoStrip = used.strip;
+    d.querySelector('.im-le-swatch').style.background = used.strip;
+    img.hidden = true; canvas.hidden = false;
+    sync();
+    return used;
+  };
+  const queueRender = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
+  const start = async () => {
+    const mark = d.querySelector('[data-act="mark"]');
+    if (mark) mark.hidden = true;
+    st.editing = true;
+    opts.hidden = false;
+    if (go) go.textContent = '套用';
+    sync();
+    say('載入原圖中…');
+    try {
+      st.img = await imLoadImage(entry ? entry.src : url);
+      if (!entry && !st.forced && await imLooksLikeLabel(st.img)) {
+        st.forced = true; st.editing = false; opts.hidden = true;
+        if (go) go.textContent = '還是要做';
+        if (mark) mark.hidden = false;
+        say('這張看起來本來就是標籤圖（左下已經有 logo），再做一次會疊兩層字。按「標成標籤圖」就好；真的要重做再按「還是要做」。');
+        sync();
+        return;
+      }
+      syncZoom();
+      hint = !entry ? '這是做好的樣子。可以拖曳照片、調整放大，按「套用」才會換掉原圖。'
+        : stale ? '編號或英文名改過了，按「套用」換成現在的字（按儲存時也會自動換）。'
+        : '官網會顯示這張標籤圖。可以拖曳照片、調整放大，也能換色條、logo 和字的顏色，改好按「套用」。';
+      await render();
+      say(hint);
+    } catch (e) {
+      say('原圖載入失敗，不能重做這張。');
+    }
+    sync();
+  };
+  const apply = async () => {
+    if (st.busy || !st.img) return;
+    st.busy = true; st.picking = false; if (go) go.textContent = '上傳中…'; sync();
+    try {
+      if (!(await render())) throw new Error('畫面還在更新，請再按一次');
+      const newUrl = await imUploadLabelCanvas(canvas, meta.code);
+      const idx = window._imPhotos.indexOf(url);
+      if (idx < 0) throw new Error('這張照片已經不在清單裡');
+      window._imPhotos[idx] = newUrl;
+      imMakerChainMoved(url, newUrl, null);
+      window._imPhotoLabels = window._imPhotoLabels.filter(e => e !== entry)
+        .concat({ url: newUrl, src: entry ? entry.src : url, ...cleanLabelOptions(st), code: meta.code, gene: meta.gene });
+      imRenderPhotos();
+      d.close();
+      window.showToast('✅ 標籤圖換好了，記得按儲存');
+    } catch (e) {
+      st.busy = false; if (go) go.textContent = '套用'; sync();
+      say('上傳失敗：' + (e.message || e));
+    }
+  };
+  d.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    const r = b?.closest('.im-le-row');
+    if (b?.dataset.act === 'pick') {
+      if (st.img && !st.busy) { st.picking = !st.picking; say(st.picking ? '點照片上想要的顏色，當右邊色條。' : hint); sync(); }
+      return;
+    }
+    if (r && b.dataset.v !== undefined) {
+      if (st.busy) return;
+      if (r.dataset.key === 'crop') { st.crop = null; syncZoom(); } else st[r.dataset.key] = b.dataset.v;
+      st.dirty = true; render(); return;
+    }
+    if (b?.dataset.act === 'go') { st.editing ? apply() : start(); return; }
+    if (b?.dataset.act === 'mark') {
+      if (window._imPhotos.includes(url) && !labelFor(window._imPhotoLabels, url)) {
+        window._imPhotoLabels.push({ url, src: '', ...cleanLabelOptions(), code: meta.code, gene: meta.gene });
+        imRenderPhotos();
+        window.showToast('已標成標籤圖，記得按儲存');
+      }
+      d.close();
+      return;
+    }
+    if (b?.dataset.act === 'plain') {
+      const idx = window._imPhotos.indexOf(url);
+      if (idx >= 0 && entry) {
+        window._imPhotos[idx] = entry.src;
+        imMakerChainMoved(url, entry.src, entry);
+        window._imPhotoLabels = window._imPhotoLabels.filter(x => x !== entry);
+        imRenderPhotos();
+        window.showToast('已改回原圖，記得按儲存');
+      }
+      d.close();
+      return;
+    }
+    if (e.target === d && performance.now() - lastDragEnd > 300) { // 點視窗外面才關；點到視窗邊緣的留白、拖曳照片拖到外面放開都不算
+      const box = d.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) d.close();
+    }
+  });
+  // 範圍：拖曳照片移動、滑桿放大；按「從照片取色」以後，點一下照片取色
+  zoomEl.addEventListener('input', () => {
+    if (!st.img || st.busy) return;
+    const [w, h] = dims();
+    st.crop = zoomCrop(w, h, st.crop, Number(zoomEl.value));
+    st.dirty = true; queueRender();
+  });
+  canvas.addEventListener('pointerdown', e => {
+    if (!st.img || st.busy || e.button > 0) return;
+    e.preventDefault();
+    canvas.setPointerCapture?.(e.pointerId);
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, crop: st.crop, moved: false };
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    drag.moved = true;
+    if (st.picking) return;
+    canvas.classList.add('is-dragging');
+    const [w, h] = dims();
+    const k = labelCropRect(w, h, drag.crop).size / (canvas.getBoundingClientRect().width || 1); // 螢幕上 1px 等於原圖幾 px
+    st.crop = panCrop(w, h, drag.crop, dx * k, dy * k);
+    st.dirty = true; queueRender();
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const click = !drag.moved;
+    drag = null;
+    canvas.classList.remove('is-dragging');
+    if (!click) lastDragEnd = performance.now();
+    if (e.type !== 'pointerup' || !click || !st.picking || st.busy) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.min(canvas.width - 1, Math.max(0, Math.floor((e.clientX - rect.left) * canvas.width / rect.width)));
+    const y = Math.min(canvas.height - 1, Math.max(0, Math.floor((e.clientY - rect.top) * canvas.height / rect.height)));
+    const px = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
+    st.strip = `rgb(${px[0]},${px[1]},${px[2]})`; st.picking = false; st.dirty = true;
+    say(hint); render();
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  d.addEventListener('close', () => { if (raf) cancelAnimationFrame(raf); d.remove(); }, { once: true });
+  say(fixed ? '這張上傳時本來就是標籤圖，沒有原圖，所以不能換色條、logo 或字。'
+    : entry ? '載入原圖中…'
+    : manual ? '這張是用「生成標籤圖」做的。要改請到「編輯個體」按「點擊重新生成標籤圖」。'
+    : '這張是原圖，官網會直接顯示。按「做成標籤圖」會加上右邊色條、logo、編號和英文名。');
+  document.body.append(d);
+  d.showModal();
+  d.querySelector('button[value="close"]').focus();
+  if ((entry && !fixed) || (makeNow && !manual)) start();
+}
+window.imMakeMainPhoto = (i) => {
+  if (!(i > 0) || !window._imPhotos?.[i]) return;
+  window._imPhotos.unshift(window._imPhotos.splice(i, 1)[0]);
+  imRenderPhotos();
+};
 
 // 上傳親代照片
 window.imUploadParentImg = async (key, input) => {
@@ -2021,10 +2408,20 @@ window.imOpenForm = async (section, id) => {
 
   // 初始化照片狀態（公/母蛇用）
   if (section === 'males' || section === 'females') {
-    window._imLabelImageUrl = r.labelImageUrl || '';
+    // T-0076：「生成標籤圖」改回原圖後，labelImageUrl 放的是原圖，不能再當成標籤圖
+    window._imLabelImageUrl = r.labelSource?.plain && r.labelSource.url === r.labelImageUrl ? '' : (r.labelImageUrl || '');
+    window._imPhotoLabels = Array.isArray(r.photoLabels) ? r.photoLabels.filter(e => e && typeof e.url === 'string').map(e => ({ ...e })) : [];
+    // T-0076：「生成標籤圖」有存原圖的那張，照片格也當成標籤圖：可以改回原圖、重新套用；存檔時官網封面跟著換
+    const madeLabel = labelSourceFor(r.labelImageUrl, r.labelSource);
+    window._imMakerChain = madeLabel && !madeLabel.plain ? { start: madeLabel.url, url: madeLabel.url, plain: false, source: null } : null;
+    if (window._imMakerChain && !labelFor(window._imPhotoLabels, madeLabel.url)) {
+      const { url, src, strip, logo, text, crop, code, gene } = madeLabel;
+      window._imPhotoLabels.push({ url, src, strip, logo, text, crop, code, gene });
+    }
+    window._imPhotoSex = section === 'males' ? 'M' : 'F';
     window._imPhotos = Array.isArray(r.photos) ? [...r.photos] : (r.imgUrl ? [r.imgUrl] : []);
     // 尚未另外上傳個體照片時，直接沿用已存的標籤圖作為主圖。
-    if (!window._imPhotos.length && window._imLabelImageUrl) window._imPhotos = [window._imLabelImageUrl];
+    if (!window._imPhotos.length && r.labelImageUrl) window._imPhotos = [r.labelImageUrl];
     window._imParentImg = { sireAImg: r.sireAImg || '', damBImg: r.damBImg || '' };
   }
 
@@ -2052,7 +2449,7 @@ window.imOpenForm = async (section, id) => {
       </div>
       <div class="form-group"><label class="form-label">來源</label><input class="form-input" id="im-f-source" value="${esc(r.source||'')}"></div>
       <div class="form-group"><label class="form-label">飼養狀況</label><select class="form-select" id="im-f-status"><option ${(r.status||'安全穩定')==='安全穩定'?'selected':''}>安全穩定</option><option ${r.status==='隔離中'?'selected':''}>隔離中</option></select></div>
-      <div class="form-group"><label class="form-label">解除隔離日期</label><input class="form-input" id="im-f-isoEnd" value="${esc(r.isoEnd||'')}"></div>
+      <div class="form-group"><label class="form-label">解除隔離日期</label>${imIsoEndInput(r.isoEnd)}</div>
       ${imPhotosHtml()}
       <div class="form-group im-form-full"><label class="form-label">親代A</label><input class="form-input" id="im-f-sireA" value="${esc(r.sireA||'')}"></div>
       <div class="form-group im-form-full"><label class="form-label">親代B</label><input class="form-input" id="im-f-damB" value="${esc(r.damB||'')}"></div>
@@ -2141,7 +2538,7 @@ window.imOpenForm = async (section, id) => {
       </div>
       <div class="form-group"><label class="form-label">來源</label><input class="form-input" id="im-f-source" value="${esc(r.source||'')}"></div>
       <div class="form-group"><label class="form-label">飼養狀況</label><select class="form-select" id="im-f-status"><option ${(r.status||'安全穩定')==='安全穩定'?'selected':''}>安全穩定</option><option ${r.status==='隔離中'?'selected':''}>隔離中</option></select></div>
-      <div class="form-group"><label class="form-label">解除隔離日期</label><input class="form-input" id="im-f-isoEnd" value="${esc(r.isoEnd||'')}"></div>
+      <div class="form-group"><label class="form-label">解除隔離日期</label>${imIsoEndInput(r.isoEnd)}</div>
       ${imPhotosHtml()}
       <div class="form-group im-form-full"><label class="form-label">親代A</label><input class="form-input" id="im-f-sireA" value="${esc(r.sireA||'')}"></div>
       <div class="form-group im-form-full"><label class="form-label">親代B</label><input class="form-input" id="im-f-damB" value="${esc(r.damB||'')}"></div>
@@ -2341,7 +2738,7 @@ window.imOpenForm = async (section, id) => {
       <div class="form-group"><label class="form-label">所有人 *</label>
         <select class="form-select" id="im-f-owner" onchange="imBreedOwnerMode()">${recordOwners.map(x=>`<option ${(r.owner||'宣恩')===x?'selected':''}>${x}</option>`).join('')}</select>
       </div>
-      <div class="form-group"><label class="form-label">日期 *</label><input class="form-input" id="im-f-date" type="date" value="${esc(imBreedDateInputValue(r.date||''))}" onchange="imUpdateBreedStats()" oninput="imUpdateBreedStats()"></div>
+      <div class="form-group"><label class="form-label">日期 *</label><input class="form-input" id="im-f-date" type="date" value="${esc(imBreedDateInputValue(r.date||'') || (isNew ? todayTW() : ''))}" onchange="imUpdateBreedStats()" oninput="imUpdateBreedStats()"></div>
       <div class="form-group"><label class="form-label">公蛇所有人</label>
         <select class="form-select" id="im-f-male-owner" onchange="imBreedFilterMales()">${animalOwners.map(x=>`<option ${maleOwner===x?'selected':''}>${x}</option>`).join('')}</select>
       </div>
@@ -2446,6 +2843,8 @@ window.imAutoFundDelivery = () => {
 window.imSave = async (section, id) => {
   const g = elId => document.getElementById(elId);
   let data = {};
+  // T-0075：編號或英文名改過，先把標籤圖上的字換成新的再存
+  if ((section==='males'||section==='females') && g('im-f-gene')?.value.trim() && !(await imRefreshStaleLabels())) return;
 
   if (section==='males') {
     const gene = g('im-f-gene').value.trim();
@@ -2459,7 +2858,7 @@ window.imSave = async (section, id) => {
       pairCount:parseInt(g('im-f-pairCount').value)||0, note:g('im-f-note').value,
       frozen:g('im-f-frozen')?.value||'',
       nature:g('im-f-nature')?.value||'',
-      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'',
+      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels), ...imMakerLabelPatch(),
       sireAImg:window._imParentImg?.sireAImg||'', damBImg:window._imParentImg?.damBImg||'' };
   }
   else if (section==='females') {
@@ -2474,7 +2873,7 @@ window.imSave = async (section, id) => {
       pairPri:g('im-f-pairPri')?.value||'', pairAlt:g('im-f-pairAlt')?.value||'', note:g('im-f-note')?.value||'',
       frozen:g('im-f-frozen')?.value||'',
       nature:g('im-f-nature')?.value||'',
-      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'',
+      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels), ...imMakerLabelPatch(),
       sireAImg:window._imParentImg?.sireAImg||'', damBImg:window._imParentImg?.damBImg||'' };
   }
   else if (section==='sales') {
@@ -2562,7 +2961,8 @@ window.imSave = async (section, id) => {
       await loadSnakes(true);
     }
 
-    window.showToast('✅ 儲存成功！資料中心、官網鏡像與所有個體已同步');
+    // T-0077：交配紀錄不會同步到官網，提示照實說
+    window.showToast(section==='breeding' ? '✅ 交配紀錄已存好' : '✅ 儲存成功！資料中心、官網鏡像與所有個體已同步');
     imCloseModal();
     imRenderTable(section);
     if(document.getElementById('page-im-data-center')?.classList.contains('active') && typeof imRenderDataCenter==='function') imRenderDataCenter();
@@ -2689,9 +3089,9 @@ window.imSaveFoodParams = async (owner) => {
 };
 
 // ── PHOTO LABEL GENERATOR ────────────────────────
-const LABEL_LOGO_GRAY = 'data:image/png;base64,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';
-const LABEL_LOGO_BLACK = 'data:image/png;base64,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';
-const LABEL_LOGO_WHITE = 'data:image/png;base64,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';
+const LABEL_LOGO_GRAY = new URL('./label-logo-gray.png', import.meta.url).href; // T-0074：圖檔拆出去，開後台不用先下載
+const LABEL_LOGO_BLACK = new URL('./label-logo-black.png', import.meta.url).href; // T-0074：圖檔拆出去，開後台不用先下載
+const LABEL_LOGO_WHITE = new URL('./label-logo-white.png', import.meta.url).href; // T-0074：圖檔拆出去，開後台不用先下載
 const HM_LOGO_SRC = LABEL_LOGO_GRAY;
 
 // 待售頁獨立載入，銷售快取可能是空的：點標籤圖才查單筆。
@@ -2741,16 +3141,20 @@ window.imOpenPhotoLabel = async (id) => {
   _labelImg=null;
   _labelStripColor=null;
   const labelSex = { M:'Male', F:'Female', U:'Unknown' }[normalizeSnakeSex(r)];
+  const _lc = imLabelCurrent(r); // T-0076：現在的標籤圖有沒有存原圖
+  _labelSrc = { file: null, url: '' }; _labelLoadToken++;
   document.getElementById('im-modal-body').innerHTML = `
     <div class="im-modal-title">🎨 生成標籤圖</div>
     <p style="font-size:12px;color:var(--muted);margin-bottom:10px">
       上傳蛇的原始照片，或直接用手機正方形拍照，系統會自動取色並合成編號、基因標籤。完成後可直接存進資料中心，不必先下載再上傳。
     </p>
     ${(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)?`
-      <div style="display:flex;align-items:center;gap:10px;padding:9px 10px;background:#f8f5f0;border:1px solid rgba(181,115,58,.18);border-radius:7px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:9px 10px;background:#f8f5f0;border:1px solid rgba(181,115,58,.18);border-radius:7px;margin-bottom:12px">
         <img src="${esc(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)}" style="width:58px;height:58px;object-fit:cover;border-radius:5px">
-        <div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--brown)">✅ 資料中心已有標籤圖</div><div style="font-size:10px;color:var(--muted);margin-top:3px">重新產生後按「覆蓋資料中心」即可更新；官網鏡像也會自動使用最新版。</div></div>
-        <a class="action-btn" href="${esc(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)}" target="_blank" style="text-decoration:none">查看</a>
+        <div style="flex:1;min-width:150px"><div style="font-size:11px;font-weight:700;color:var(--brown)">${_lc.source?.plain ? '✅ 官網現在用原圖（沒有標籤）' : '✅ 資料中心已有標籤圖'}</div><div style="font-size:10px;color:var(--muted);margin-top:3px">${_lc.source ? '原圖有存：已經幫你載入下面，可以直接調整再按「覆蓋資料中心」。' : '重新產生後按「覆蓋資料中心」即可更新；官網鏡像也會自動使用最新版。'}</div></div>
+        <div style="display:flex;gap:6px;flex:none;margin-left:auto">
+          <a class="action-btn" href="${esc(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)}" target="_blank" style="white-space:nowrap;text-decoration:none">查看</a>${_lc.source && !_lc.source.plain ? `<button type="button" class="action-btn" style="white-space:nowrap" onclick="labelRevertToOriginal('${r._id}','${esc(r.saleId||'')}')">改回原圖</button>` : ''}
+        </div>
       </div>`:''}
     <div style="background:var(--cream);border:2px dashed rgba(181,115,58,0.3);border-radius:8px;padding:24px;text-align:center;cursor:pointer;margin-bottom:10px" onclick="document.getElementById('label-img-input').click()">
       <div id="label-upload-placeholder">
@@ -2804,9 +3208,13 @@ window.imOpenPhotoLabel = async (id) => {
 
     <div class="form-group" style="margin-bottom:14px">
       <label class="form-label">Logo 樣式</label>
-      <div style="display:flex;gap:12px;margin-top:6px">
+      <div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
-          <input type="radio" name="label-logo" value="black" checked onchange="labelRedraw()">
+          <input type="radio" name="label-logo" value="auto" checked onchange="labelRedraw()">
+          自動
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
+          <input type="radio" name="label-logo" value="black" onchange="labelRedraw()">
           <img id="label-logo-black-img" src="" style="width:32px;height:32px;border-radius:50%;background:#fff;object-fit:contain">
           黑色
         </label>
@@ -2864,10 +3272,42 @@ window.imOpenPhotoLabel = async (id) => {
   if (_gi) _gi.src = LABEL_LOGO_GRAY;
   if (_bi) _bi.src = LABEL_LOGO_BLACK;
   if (_wi) _wi.src = LABEL_LOGO_WHITE;
+  if (_lc.source) labelLoadStoredSource(_lc.source); // T-0076：原圖有存就直接載入，不用再找照片
   return true;
 };
 
 let _labelStripColor = null; // 手動取色，null = 自動
+// T-0076：「生成標籤圖」也把原圖一起存（跟照片格的新標籤圖一樣），之後可以直接重做或改回原圖。
+let _labelSrc = { file: null, url: '' }; // 這次用的原圖：剛選的檔案（存檔時上傳）或已存的原圖網址
+let _labelLoadToken = 0;
+function imLabelCurrent(r) {
+  const master = imDcMasterByCode(r?.saleId || '');
+  const url = master?.labelImageUrl || r?.labelImageUrl || '';
+  return { url, source: labelSourceFor(url, master?.labelImageUrl ? master.labelSource : r?.labelSource) };
+}
+async function labelLoadStoredSource(source) {
+  const token = ++_labelLoadToken;
+  const note = document.getElementById('label-pick-hint');
+  try {
+    const img = await imLoadImage(source.src);
+    if (token !== _labelLoadToken || !document.getElementById('label-canvas')) return; // 已經換了照片或關了視窗
+    _labelImg = img;
+    _labelSrc = { file: null, url: source.src };
+    _labelStripColor = source.strip || null;
+    const pick = (name, v) => { const el = document.querySelector(`input[name="${name}"][value="${v}"]`); if (el) el.checked = true; };
+    pick('label-logo', source.logo || 'auto');
+    pick('label-text', source.text || 'auto');
+    const preview = document.getElementById('label-preview');
+    if (preview) { preview.src = source.src; preview.style.display = 'block'; }
+    const ph = document.getElementById('label-upload-placeholder');
+    if (ph) ph.style.display = 'none';
+    if (note) note.textContent = source.strip ? '（已載入上次的原圖和色條；點照片可以重新取色）' : '（已載入上次的原圖；點照片可以取色→右邊色條）';
+    labelDraw(img, document.getElementById('label-code').value, document.getElementById('label-gene').value);
+  } catch (e) {
+    console.warn('[label] 原圖載入失敗', e);
+    if (token === _labelLoadToken && note) note.textContent = '（上次的原圖載入失敗，請重新選照片）';
+  }
+}
 
 window.labelPickColor = (e) => {
   const canvas = document.getElementById('label-canvas');
@@ -2892,6 +3332,7 @@ let _labelCameraMeta = { code:'', gene:'', sex:'' };
 
 window.labelLoadFile = (file, code, gene, sex) => {
   if (!file) return;
+  _labelSrc = { file, url: '' }; _labelLoadToken++; // 換新照片：存檔時原圖也上傳
   _labelCameraMeta = { code, gene, sex };
   _labelStripColor = null; // 重置手動取色
   const hint = document.getElementById('label-pick-hint');
@@ -3029,16 +3470,20 @@ window.labelRedraw = () => {
   );
 };
 
-function getSelectedLogoSrc() {
-  const sel = document.querySelector('input[name="label-logo"]:checked');
-  if (sel?.value === 'black') return LABEL_LOGO_BLACK;
-  if (sel?.value === 'white') return LABEL_LOGO_WHITE;
-  return LABEL_LOGO_GRAY;
+// T-0075：標籤圖的畫法抽成 labelRenderTo，「生成標籤圖」和照片自動做標籤圖共用，兩邊樣子一模一樣。
+const LABEL_LOGO_URLS = { black: LABEL_LOGO_BLACK, white: LABEL_LOGO_WHITE, gray: LABEL_LOGO_GRAY };
+const _labelLogoImgs = {};
+function labelLogoImage(kind) {
+  const src = LABEL_LOGO_URLS[kind] || LABEL_LOGO_GRAY;
+  return _labelLogoImgs[src] ||= new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => { delete _labelLogoImgs[src]; reject(new Error('logo 載入失敗')); };
+    im.src = src;
+  });
 }
 
-function getSelectedTextColor(ctx, SIZE) {
-  const sel = document.querySelector('input[name="label-text"]:checked');
-  const v = sel?.value || 'auto';
+function labelTextColorsFor(ctx, SIZE, v) {
   if (v === 'white') return { main: 'rgba(255,255,255,0.95)', sub: 'rgba(220,220,220,0.85)' };
   if (v === 'black') return { main: 'rgba(20,10,5,0.92)', sub: 'rgba(50,35,15,0.80)' };
   if (v === 'gray')  return { main: 'rgba(140,140,140,0.95)', sub: 'rgba(120,120,120,0.85)' };
@@ -3057,12 +3502,28 @@ function getSelectedTextColor(ctx, SIZE) {
     : { main: 'rgba(20,10,5,0.92)',     sub: 'rgba(50,35,15,0.80)' };
 }
 
-function labelDraw(img, code, gene) {
-  const canvas = document.getElementById('label-canvas');
-  const placeholder = document.getElementById('label-canvas-placeholder');
-  canvas.style.display = 'block';
-  if (placeholder) placeholder.style.display = 'none';
+// 色條自動取色：「生成標籤圖」照舊用整張原圖；自動做標籤圖時先縮到 sampleMax 再取，手機上比較快
+function labelAutoStrip(img, sampleMax = Infinity) {
+  const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+  const k = Math.min(1, sampleMax / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  const sc = document.createElement('canvas');
+  sc.width = w; sc.height = h;
+  const sCtx = sc.getContext('2d', { willReadFrequently: true });
+  sCtx.drawImage(img, 0, 0, w, h);
+  return getSnakeBodyColor(sCtx, w, h);
+}
 
+function labelAreaBrightness(ctx, x, y, w, h) {
+  const d = ctx.getImageData(x, y, w, h).data;
+  let sum = 0;
+  for (let i = 0; i < d.length; i += 4) sum += (d[i] + d[i+1] + d[i+2]) / 3;
+  return sum / (d.length / 4);
+}
+
+// 畫一張標籤圖：正方形照片（預設從下面裁，可以調）＋右邊色條＋左下 logo＋編號＋英文名
+async function labelRenderTo(canvas, img, { code = '', gene = '', strip = '', logo = 'gray', text = 'auto', sampleMax = Infinity, crop = null } = {}) {
+  const seq = canvas._labelSeq = (canvas._labelSeq || 0) + 1;
   const SIZE = 1200;
   const REF = 1280;
   const STRIP_W = Math.round(SIZE * (47/REF));
@@ -3078,62 +3539,57 @@ function labelDraw(img, code, gene) {
   canvas.height = SIZE;
   const ctx = canvas.getContext('2d');
 
-  // 1. Draw snake photo (square crop from bottom)
-  const srcW = img.width, srcH = img.height;
-  const srcSize = Math.min(srcW, srcH);
-  const srcX = (srcW - srcSize) / 2;
-  const srcY = srcH - srcSize; // bottom crop
-  ctx.drawImage(img, srcX, srcY, srcSize, srcSize, 0, 0, SIZE, SIZE);
+  // 1. Draw snake photo（正方形：沒調過就左右置中、從下面裁，跟以前一樣；有調過就照調的範圍）
+  const srcW = img.naturalWidth || img.width, srcH = img.naturalHeight || img.height;
+  const src = labelCropRect(srcW, srcH, crop);
+  ctx.drawImage(img, src.x, src.y, src.size, src.size, 0, 0, SIZE, SIZE);
 
-  // 2. Extract snake body color for strip
-  const sc = document.createElement('canvas');
-  sc.width = srcW; sc.height = srcH;
-  const sCtx = sc.getContext('2d');
-  sCtx.drawImage(img, 0, 0);
-  const autoColor = getSnakeBodyColor(sCtx, srcW, srcH);
-  const stripColor = _labelStripColor || autoColor;
-
-  // 3. Draw color strip（手動取色優先，否則自動）
+  // 2–3. Color strip（手動取色優先，否則自動）
+  const stripColor = strip || labelAutoStrip(img, sampleMax);
   ctx.fillStyle = stripColor;
   ctx.fillRect(STRIP_X, 0, STRIP_W, SIZE);
 
-  // 4. Logo
-  const logo = new Image();
-  logo.onload = () => {
-    const sel = document.querySelector('input[name="label-logo"]:checked')?.value || 'gray';
-    if (sel === 'black' || sel === 'white') {
-      // 黑色和白色直接畫
-      ctx.drawImage(logo, LX, LY, LS, LS);
-    } else {
-      // 白色/灰色：alpha 全設 255 確保清晰
-      const lc = document.createElement('canvas');
-      lc.width = LS; lc.height = LS;
-      const lCtx = lc.getContext('2d');
-      lCtx.drawImage(logo, 0, 0, LS, LS);
-      const logoData = lCtx.getImageData(0, 0, LS, LS);
-      const d = logoData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        if (d[i+3] > 10) {
-          if (sel === 'white') { d[i]=255; d[i+1]=255; d[i+2]=255; }
-          d[i+3] = 255;
-        } else {
-          d[i+3] = 0;
-        }
-      }
-      lCtx.putImageData(logoData, 0, 0);
-      ctx.drawImage(lc, LX, LY, LS, LS);
-    }
+  // 4. Logo（自動：logo 那一塊偏暗用灰色，偏亮用黑色）
+  const kind = logo === 'auto' ? autoLogoFor(labelAreaBrightness(ctx, LX, LY, LS, LS)) : (LABEL_LOGO_URLS[logo] ? logo : 'gray');
+  const logoImg = await labelLogoImage(kind);
+  if (canvas._labelSeq !== seq) return null; // 已經有新的一次在畫
+  if (kind === 'black' || kind === 'white') {
+    // 黑色和白色直接畫
+    ctx.drawImage(logoImg, LX, LY, LS, LS);
+  } else {
+    // 灰色：alpha 全設 255 確保清晰
+    const lc = document.createElement('canvas');
+    lc.width = LS; lc.height = LS;
+    const lCtx = lc.getContext('2d');
+    lCtx.drawImage(logoImg, 0, 0, LS, LS);
+    const logoData = lCtx.getImageData(0, 0, LS, LS);
+    const d = logoData.data;
+    for (let i = 0; i < d.length; i += 4) d[i+3] = d[i+3] > 10 ? 255 : 0;
+    lCtx.putImageData(logoData, 0, 0);
+    ctx.drawImage(lc, LX, LY, LS, LS);
+  }
 
-    // 5. Text
-    const colors = getSelectedTextColor(ctx, SIZE);
-    ctx.font = `bold ${FONT_SIZE}px "Courier New", monospace`;
-    ctx.fillStyle = colors.main;
-    ctx.fillText(code, TX, TY);
-    ctx.font = `${Math.round(FONT_SIZE*0.85)}px Arial, sans-serif`;
-    ctx.fillStyle = colors.sub;
-    ctx.fillText(gene, TX, TY + Math.round(FONT_SIZE * 1.2));
-  };
-  logo.src = getSelectedLogoSrc();
+  // 5. Text
+  const colors = labelTextColorsFor(ctx, SIZE, text);
+  ctx.font = `bold ${FONT_SIZE}px "Courier New", monospace`;
+  ctx.fillStyle = colors.main;
+  ctx.fillText(code, TX, TY);
+  ctx.font = `${Math.round(FONT_SIZE*0.85)}px Arial, sans-serif`;
+  ctx.fillStyle = colors.sub;
+  ctx.fillText(gene, TX, TY + Math.round(FONT_SIZE * 1.2));
+  return { strip: stripColor, logo: kind, text };
+}
+
+function labelDraw(img, code, gene) {
+  const canvas = document.getElementById('label-canvas');
+  const placeholder = document.getElementById('label-canvas-placeholder');
+  canvas.style.display = 'block';
+  if (placeholder) placeholder.style.display = 'none';
+  labelRenderTo(canvas, img, {
+    code, gene, strip: _labelStripColor || '',
+    logo: document.querySelector('input[name="label-logo"]:checked')?.value || 'auto',
+    text: document.querySelector('input[name="label-text"]:checked')?.value || 'auto',
+  }).catch(e => { console.error('[labelDraw]', e); window.showToast('❌ 標籤圖畫不出來：' + (e.message || e)); });
 }
 
 function getSnakeBodyColor(ctx, w, h) {
@@ -3224,48 +3680,23 @@ window.labelSaveToDataCenter = async (saleDocId, code) => {
     const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('無法產生圖片')),'image/jpeg',0.92));
     const safeCode=String(code||'hm_pythons').replace(/[^0-9A-Za-z_-]+/g,'_');
     const file=new File([blob],`${safeCode}_labeled.jpg`,{type:'image/jpeg'});
-    const url=await imUploadToCloudinary(file);
+    // T-0076：原圖也一起存（剛選的照片才上傳；用上次存的原圖重做就沿用），跟照片格的新標籤圖一樣
+    const keepSrc=!String(saleDocId||'').startsWith('site:')||!!imDcMasterByCode(code||''); // 官網個體是公開資料，原圖只存在後台
+    const srcFile=keepSrc?_labelSrc.file:null;
+    const [url,src]=await Promise.all([
+      imUploadToCloudinary(file),
+      srcFile?imUploadToCloudinary(srcFile).catch(e=>{console.warn('[label] 原圖上傳失敗',e);return '';}):Promise.resolve(keepSrc?_labelSrc.url||'':''),
+    ]);
     if(!url) throw new Error('Cloudinary 上傳失敗');
-
-    const stamp=serverTimestamp();
-    const standalone=String(saleDocId||'').startsWith('site:');
-    if(standalone){
-      const siteId=String(saleDocId).slice(5);
-      if(!siteId) throw new Error('找不到官網個體 ID');
-      await updateDoc(doc(db2,COL.site,siteId),{
-        imgUrl:url,labelImageUrl:url,labelUpdatedAt:stamp,updatedAt:serverTimestamp()
-      });
-    }else{
-      // 銷售紀錄才是資料中心的案件來源，不新增重複案件。
-      await updateDoc(doc(db2,COL.sales,saleDocId),{labelImageUrl:url,labelUpdatedAt:stamp});
-    }
-
-    // 種蛇主檔若存在也更新；在官網鏡像生成前先更新記憶體，避免舊圖優先蓋掉新圖。
-    const master=await imResolveBreederMasterByCode(code||'');
-    if(master && (master._sourceType==='males'||master._sourceType==='females')){
-      await updateDoc(doc(db2,COL[master._sourceType],master._sourceId),{labelImageUrl:url,labelUpdatedAt:serverTimestamp()});
-      master.labelImageUrl=url;
-    }
-    const sale=!standalone?(IM.sales||[]).find(x=>String(x._id)===String(saleDocId)):null;
-    if(sale){
-      sale.labelImageUrl=url;
-      await imSyncWebsiteProjectionForSale({...sale},{createIfMissing:false});
-    }
-    (IM.animals||[]).forEach(a=>{
-      if((saleDocId && a._sourceType==='sales'&&String(a._sourceId)===String(saleDocId)) ||
-         (code&&imDcCodeOf(a).toLowerCase()===String(code).toLowerCase()))a.labelImageUrl=url;
-    });
-    if(document.getElementById('page-im-data-center')?.classList.contains('active')) imRenderDataCenter();
-    if(document.getElementById('page-im-sales')?.classList.contains('active')) imRenderTable('sales');
-    window._imLabelImageUrl=url;
-    if (window._editLabelGeneratorContext && String(window._editLabelGeneratorContext.saleDocId||'') === String(saleDocId||'') && typeof window.imApplyGeneratedLabelToEdit === 'function') {
-      try {
-        window.imApplyGeneratedLabelToEdit(url, { saleDocId, code });
-      } catch (syncErr) {
-        console.warn('[labelSaveToDataCenter] edit modal sync failed', syncErr);
-      }
-    }
-    window.showToast(standalone&&!master?'✅ 標籤圖已存到個體照片':'✅ 標籤圖已存到資料中心並同步個體照片');
+    if(srcFile&&src) _labelSrc={file:null,url:src};
+    const source=src?{url,src,...cleanLabelOptions({
+      strip:_labelStripColor||'',
+      logo:document.querySelector('input[name="label-logo"]:checked')?.value||'auto',
+      text:document.querySelector('input[name="label-text"]:checked')?.value||'auto',
+    }),code:document.getElementById('label-code')?.value||'',gene:document.getElementById('label-gene')?.value||''}:null;
+    const where=await labelPersist(saleDocId,code,url,source);
+    window.showToast((where.standalone&&!where.master?'✅ 標籤圖已存到個體照片':'✅ 標籤圖已存到資料中心並同步個體照片')
+      +(source&&where.keptSource?'；原圖也存好了，之後可以重做或改回原圖':(srcFile&&!src?'；⚠️ 原圖沒存到，之後不能改回原圖':'')));
     imCloseModal();
   } catch(e) {
     console.error('[labelSaveToDataCenter]',e);
@@ -3273,6 +3704,90 @@ window.labelSaveToDataCenter = async (saleDocId, code) => {
     if(btn){btn.disabled=false;btn.textContent=oldText||'💾 存到資料中心';}
   }
 };
+
+// T-0076：改回原圖——官網和資料中心改用沒有標籤的原圖；原圖和設定留著，之後打開「生成標籤圖」會自動載入
+window.labelRevertToOriginal = async (saleDocId, code) => {
+  const r=(IM.sales||[]).find(x=>String(x._id)===String(saleDocId))
+    || (IM_LABEL_STANDALONE&&IM_LABEL_STANDALONE._id===saleDocId?IM_LABEL_STANDALONE:null);
+  const cur=r?imLabelCurrent(r):{source:null};
+  if(!cur.source?.src||cur.source.plain){window.showToast('❌ 這張標籤圖沒有存原圖，不能改回');return;}
+  if(!await askConfirm('官網和資料中心改用原圖（不加標籤）嗎？\n之後要再做標籤圖，打開「生成標籤圖」原圖會自動載入。',{ok:'改回原圖',cancel:'先不要'}))return;
+  try{
+    await labelPersist(saleDocId,code,cur.source.src,{...cur.source,url:cur.source.src,plain:true});
+    window.showToast('✅ 已改回原圖，官網會顯示沒有標籤的照片');
+    imCloseModal();
+  }catch(e){
+    console.error('[labelRevertToOriginal]',e);
+    window.showToast('❌ 改回原圖失敗：'+(e.message||e));
+  }
+};
+
+// 把標籤圖（或改回的原圖）存到銷售紀錄／官網個體、種蛇主檔，並同步官網
+async function labelPersist(saleDocId,code,url,source){
+  const stamp=serverTimestamp();
+  const standalone=String(saleDocId||'').startsWith('site:');
+  if(standalone){
+    const siteId=String(saleDocId).slice(5);
+    if(!siteId) throw new Error('找不到官網個體 ID');
+    // 官網個體是公開資料：原圖只存在後台，這裡不寫 labelSource
+    await updateDoc(doc(db2,COL.site,siteId),{
+      imgUrl:url,labelImageUrl:url,labelUpdatedAt:stamp,updatedAt:serverTimestamp()
+    });
+  }else{
+    // 銷售紀錄才是資料中心的案件來源，不新增重複案件。
+    await updateDoc(doc(db2,COL.sales,saleDocId),{labelImageUrl:url,labelSource:source,labelUpdatedAt:stamp});
+  }
+
+  // 種蛇主檔若存在也更新；在官網鏡像生成前先更新記憶體，避免舊圖優先蓋掉新圖。
+  const master=await imResolveBreederMasterByCode(code||'');
+  if(master && (master._sourceType==='males'||master._sourceType==='females')){
+    const ref=doc(db2,COL[master._sourceType],master._sourceId);
+    // T-0076：舊的標籤圖已經放進主檔照片格（設為主圖）的話一起換掉，官網相簿才不會留著舊的
+    const moved=await inventorySDK.runTransaction(db2,async tx=>{
+      const cur=(await tx.get(ref)).data()||{};
+      const prev=String(cur.labelImageUrl||'');
+      const photos=Array.isArray(cur.photos)?cur.photos:[];
+      const patch={labelImageUrl:url,labelSource:source,labelUpdatedAt:serverTimestamp()};
+      if(prev&&prev!==url&&photos.includes(prev)){
+        const next=[...new Set(photos.map(p=>p===prev?url:p))];
+        const labels=(Array.isArray(cur.photoLabels)?cur.photoLabels:[]).filter(e=>e&&e.url!==prev);
+        if(source&&!source.plain){
+          const {url:u,src,strip,logo,text,crop,code:c,gene}=source;
+          labels.push({url:u,src,strip,logo,text,crop,code:c,gene});
+        }
+        Object.assign(patch,{photos:next,imgUrl:next[0]||'',photoLabels:keepLabelsFor(next,labels)});
+      }
+      tx.update(ref,patch);
+      return patch.photos?{photos:patch.photos,imgUrl:patch.imgUrl,photoLabels:patch.photoLabels}:null;
+    });
+    Object.assign(master,{labelImageUrl:url,labelSource:source},moved||{});
+    // 公／母蛇表單用的是另一份記憶體資料，也一起更新，馬上打開表單才不會看到舊的
+    const own=(IM[master._sourceType]||[]).find(x=>String(x._id)===String(master._sourceId));
+    if(own&&own!==master) Object.assign(own,{labelImageUrl:url,labelSource:source},moved||{});
+  }
+  const sale=!standalone?(IM.sales||[]).find(x=>String(x._id)===String(saleDocId)):null;
+  if(sale){
+    sale.labelImageUrl=url;
+    sale.labelSource=source;
+    await imSyncWebsiteProjectionForSale({...sale},{createIfMissing:false});
+  }
+  (IM.animals||[]).forEach(a=>{
+    if((saleDocId && a._sourceType==='sales'&&String(a._sourceId)===String(saleDocId)) ||
+       (code&&imDcCodeOf(a).toLowerCase()===String(code).toLowerCase())){a.labelImageUrl=url;a.labelSource=source;}
+  });
+  if(document.getElementById('page-im-data-center')?.classList.contains('active')) imRenderDataCenter();
+  if(document.getElementById('page-im-sales')?.classList.contains('active')) imRenderTable('sales');
+  window._imLabelImageUrl=source?.plain?'':url;
+  if (window._editLabelGeneratorContext && String(window._editLabelGeneratorContext.saleDocId||'') === String(saleDocId||'') && typeof window.imApplyGeneratedLabelToEdit === 'function') {
+    try {
+      window.imApplyGeneratedLabelToEdit(url, { saleDocId, code });
+    } catch (syncErr) {
+      console.warn('[labelSaveToDataCenter] edit modal sync failed', syncErr);
+    }
+  }
+  const masterSaved=!!(master && (master._sourceType==='males'||master._sourceType==='females'));
+  return { standalone, master: masterSaved, keptSource: !!source && (!standalone || masterSaved) };
+}
 
 
 // ── DATA CENTER DEPENDENT SYNC ───────────────────
@@ -3285,6 +3800,11 @@ function imDcIdentityPatch(master){
 async function imDcSyncSalesFromMaster(master){
   const code=imDcCodeOf(master);
   if(!code)return 0;
+  // T-0075：官網鏡像是從快取找主檔照片；先換成剛存的照片，鏡像才不會拿到舊的
+  const cached=imDcMasterByCode(code);
+  if(cached&&Array.isArray(master.photos)) Object.assign(cached,{photos:[...master.photos],imgUrl:master.imgUrl||'',
+    ...(Array.isArray(master.photoLabels)?{photoLabels:master.photoLabels.map(e=>({...e}))}:{}),
+    ...(typeof master.labelImageUrl==='string'?{labelImageUrl:master.labelImageUrl,labelSource:master.labelSource||null}:{})});
   const snap=await getDocs(query(collection(db2,COL.sales),where('saleId','==',code)));
   let count=0;
   for(const d of snap.docs){
@@ -3323,17 +3843,19 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
   const nameZh=String(r.nameZh||'').trim() || (keepExistingName ? existingName : '') || fallbackNameZh;
   const master=imDcMasterByCode(r.saleId||'');
   const img=(master?.labelImageUrl || r.labelImageUrl || master?.imgUrl || (Array.isArray(master?.photos)&&master.photos[0]) || existing.imgUrl || '');
+  // T-0075：官網詳細頁的多張照片；主圖（通常是標籤圖）排第一張
+  const gallery=[...new Set([img,...(Array.isArray(master?.photos)?master.photos:[]),...(Array.isArray(r.photos)?r.photos:[])]
+    .filter(u=>typeof u==='string'&&/^https:\/\//.test(u)))].slice(0,MAX_PHOTOS+1);
   return {
     code:r.saleId||'', morph:r.gene||'', species:speciesKey,
     nameZh, nameEn:(r.gene||'')+sexEn,
     tags:(r.gene||'').split(' ').filter(t=>t.length>1&&t.length<30),
     price:basePrice, specialPrice:special,
-    ...(r.salePriceCapturedAt ? { soldPrice: r.price } : {}),
     status:(publicStatus==='ready'||!visible)?'ready':publicStatus, publicVisible:publicStatus==='ready'?false:!!visible, publicStatus,
     auctionUrl:settings.auctionUrl!==undefined?settings.auctionUrl:(existing.auctionUrl||''),
     auctionEnd:settings.auctionEnd!==undefined?settings.auctionEnd:(existing.auctionEnd||''),
     auctionDescription:settings.auctionDescription!==undefined?settings.auctionDescription:(existing.auctionDescription||''),
-    imgUrl:img,
+    imgUrl:img, photos:gallery,
     year:String(r.birth||'').match(/(?:19|20)\d{2}/)?.[0]||'', birth:r.birth||'',
     frozen:r.frozen||'', weight:r.weight||'', sire:r.sireA||'', dam:r.damB||'', nature:r.nature||'', sex,
     showOnSota:existing.showOnSota===true, sotaDescription:existing.sotaDescription||'',
@@ -3370,7 +3892,7 @@ async function imSyncWebsiteProjectionForSale(r,{createIfMissing=false,settings=
   return stableId;
 }
 window.imSyncAllWebsiteMirrors=async()=>{
-  if(!confirm(`會把目前 ${IM.sales.length} 筆銷售紀錄建立／更新成官網鏡像。尚未公開的個體會保持「隱藏」，不會突然出現在前台。確定？`))return;
+  if(!await askConfirm(`會把目前 ${IM.sales.length} 筆銷售紀錄建立／更新成官網鏡像。尚未公開的個體會保持「隱藏」，不會突然出現在前台。確定？`))return;
   try{
     await imLoadSalesFast(false);
     let done=0;
@@ -3550,7 +4072,7 @@ window.imDoDeleteFood = async (id) => {
 };
 
 // Backups are selected explicitly from a local file; no private seed data is shipped.
-installBackupUI(db2, async () => { await imLoadSalesFast(true); await loadSnakes(true); });
+installBackupUI(db2, async () => { await imLoadAll(); await loadSnakes(true); });
 
 window.imFillMissingFood = async () => {
   const TEMPLATES = [
@@ -3569,7 +4091,7 @@ window.imFillMissingFood = async () => {
     {type:"大白鼠",size:"350+", grams:"350+",   perPkg:1,unitPrice:0.3,price:110},
   ];
   const owners = [...new Set(IM.foodRows.map(r=>r.owner))];
-  if (!owners.length) { alert('尚未載入鼠量資料，請先進入鼠量庫存頁面再試'); return; }
+  if (!owners.length) { showAlert('尚未載入鼠量資料，請先進入鼠量庫存頁面再試'); return; }
   const btn = document.querySelector('[onclick="imFillMissingFood()"]');
   if (btn) { btn.disabled = true; btn.textContent = '處理中…'; }
   let added = 0, skipped = 0;
@@ -4467,7 +4989,7 @@ window.imImportLoadBatch = function(id) {
   document.getElementById('page-im-import')?.scrollIntoView({behavior:'smooth',block:'start'});
 };
 window.imImportDeleteBatch = async function(id) {
-  if(!confirm('確定刪除這筆進口批次？')) return;
+  if(!await askConfirm('確定刪除這筆進口批次？')) return;
   _importBatches=_importBatches.filter(x=>x.id!==id);
   try { await imImportPersist(); imImportRenderHistory(); window.showToast('已刪除'); }
   catch(e){ window.showToast('❌ 刪除失敗：'+e.message); }
@@ -4834,17 +5356,8 @@ function imKpiYearOf(date) {
   return imKpiNormalizeDate(date).slice(0,4);
 }
 
-function imKpiRecords(f) {
-  if (Array.isArray(f?.eggRecords)) {
-    return f.eggRecords.map((r,i)=>({
-      id: String(r.id || `egg_${i}`),
-      date: imKpiNormalizeDate(r.date),
-      totalEggs: Math.max(0, Number(r.totalEggs || 0) || 0),
-      badEggs: Math.max(0, Number(r.badEggs ?? r.deadFetus ?? r.slugs ?? 0) || 0)
-    })).filter(r=>r.date || r.totalEggs || r.badEggs);
-  }
-  return [];
-}
+// T-0078：產蛋紀錄的格式和規則都在 egg-hatch.mjs（多了孵化結果 hatches）
+const imKpiRecords = f => eggRecords(f);
 
 function imKpiSummary(records) {
   const totalEggs = records.reduce((a,r)=>a+r.totalEggs,0);
@@ -4868,9 +5381,11 @@ function imBallPythonKpi(summary) {
 }
 
 window.imRenderKPI = async () => {
-  await imLoadBreedersFast(false);
+  await imLoadSalesFast(false); // T-0078：連銷售一起讀，以前登記過的小蛇才對得回產蛋紀錄
   const ownerF = document.getElementById('kpi-f-owner')?.value||'';
   const yearF = document.getElementById('kpi-f-year')?.value||'';
+  const q = (document.getElementById('kpi-q')?.value||'').trim().toLowerCase();
+  const today = todayTW(), rows = [...(IM.sales||[]), ...(IM.animals||[])];
 
   const years = [...new Set(IM.females.flatMap(f=>imKpiRecords(f).map(r=>imKpiYearOf(r.date))).filter(Boolean))].sort().reverse();
   const yrSel = document.getElementById('kpi-f-year');
@@ -4880,7 +5395,7 @@ window.imRenderKPI = async () => {
     if (cur && !years.includes(cur)) yrSel.value = '';
   }
 
-  const females = IM.females.filter(r => (!ownerF||r.owner===ownerF)).sort((a,b) => {
+  const females = IM.females.filter(r => (!ownerF||r.owner===ownerF) && (!q||[r.gene,r.nameZh,r.selfBreedId,r.saleId,r.owner].join(' ').toLowerCase().includes(q))).sort((a,b) => {
     const aAll = imKpiRecords(a);
     const bAll = imKpiRecords(b);
     const aRecords = yearF ? aAll.filter(r=>imKpiYearOf(r.date)===yearF) : aAll;
@@ -4906,7 +5421,7 @@ window.imRenderKPI = async () => {
     return String(a.gene||'').localeCompare(String(b.gene||''), 'en', {sensitivity:'base'});
   });
   if (!females.length) {
-    document.getElementById('im-kpi-panels').innerHTML = '<div style="padding:24px;color:var(--muted)">沒有母蛇資料</div>';
+    document.getElementById('im-kpi-panels').innerHTML = `<div style="padding:24px;color:var(--muted)">${q||ownerF?'沒有符合的母蛇':'沒有母蛇資料'}</div>`;
     return;
   }
 
@@ -4920,113 +5435,123 @@ window.imRenderKPI = async () => {
     const legacyTotal = Math.max(0, Number(f.totalEggs||0)||0);
     const legacyBad = Math.max(0, Number(f.deadFetus ?? f.slugs ?? 0)||0);
     const hasLegacy = !allRecords.length && (legacyTotal>0 || legacyBad>0);
-    const dateText = records.length ? records.map(r=>r.date.replace(/-/g,'/')).join('、') : (hasLegacy ? '舊資料待補產蛋日期' : '尚無產蛋紀錄');
+    // T-0078：每次產蛋一行，寫預計哪幾天孵化、或孵出幾隻
+    const clutches = damClutches(f, { today, rows }).filter(c=>!yearF||imKpiYearOf(c.record.date)===yearF);
+    const clutchLines = clutches.slice(0,4).map(({record:r,status})=>`<div class="kpi-clutch" data-state="${status.state==='hatched'&&!status.hatched?'none':status.state}"><b>${r.date?r.date.replace(/-/g,'/'):'日期沒填'}</b> 產蛋${r.totalEggs?` ${r.totalEggs} 顆`:''}${statusText(status)?`<span>${statusText(status)}</span>`:''}</div>`).join('')
+      + (clutches.length>4?`<div class="kpi-clutch">還有 ${clutches.length-4} 筆，按「產蛋紀錄」看全部</div>`:'');
 
     let kpiBlock = '';
     if (type === 'ball_python') {
-      kpiBlock = `<div style="min-width:95px;text-align:right">
+      kpiBlock = `<div class="kpi-score">
         <div style="font-size:10px;color:var(--muted)">KPI（100 = 標準）</div>
         <div style="font-size:25px;font-weight:800;color:${ball?.score>=120?'#126b38':ball?.score>=100?'#2a6b3a':ball?.score>=85?'var(--copper)':'var(--brown)'}">${ball?.score ?? '—'} <span style="font-size:13px">${ball?.grade||'—'}</span></div>
         <div style="font-size:10px;color:var(--muted)">球蟒平均基準 ${BALL_PYTHON_AVG_EGGS} 顆</div>
       </div>`;
     } else if (type === 'leopard_gecko') {
-      kpiBlock = `<div style="min-width:95px;text-align:right"><div style="font-size:10px;color:var(--muted)">本期產蛋次數</div><div style="font-size:25px;font-weight:800">${sum.clutches}</div></div>`;
+      kpiBlock = `<div class="kpi-score"><div style="font-size:10px;color:var(--muted)">本期產蛋次數</div><div style="font-size:25px;font-weight:800">${sum.clutches}</div></div>`;
     }
 
-    html += `<div style="background:white;border:1px solid rgba(181,115,58,.14);border-radius:8px;padding:14px 16px;box-shadow:0 1px 5px rgba(59,26,16,.03)">
-      <div style="display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(90px,.55fr)) minmax(115px,.65fr);gap:16px;align-items:center">
-        <div style="min-width:0">
-          <div style="font-size:14px;font-weight:700;color:var(--brown);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(f.gene||'')}</div>
-          <div style="font-size:10px;color:var(--muted);margin-top:4px">${ownerSpan(f.owner)} · ${f.species||''}${f.year?' · '+f.year+'年':''}</div>
-          <div style="font-size:10px;color:var(--muted);margin-top:5px">產蛋日期：${dateText}</div>
-        </div>
-        <div><div style="font-size:10px;color:var(--muted)">總蛋數</div><div style="font-size:23px;font-weight:700">${sum.totalEggs}</div></div>
-        <div><div style="font-size:10px;color:var(--muted)">有效蛋</div><div style="font-size:23px;font-weight:700;color:#2a6b3a">${sum.goodEggs}</div></div>
-        <div><div style="font-size:10px;color:var(--muted)">廢蛋</div><div style="font-size:23px;font-weight:700;color:${sum.badEggs?'#8b0000':'var(--brown)'}">${sum.badEggs}</div></div>
-        <div><div style="font-size:10px;color:var(--muted)">有效率</div><div style="font-size:19px;font-weight:700">${sum.totalEggs?sum.quality.toFixed(1)+'%':'—'}</div></div>
+    const num = (label,value,color='') => `<div class="kpi-num"><small>${label}</small><b${color?` style="color:${color}"`:''}>${value}</b></div>`;
+    html += `<div class="kpi-dam">
+      <div class="kpi-dam-top">
+        <div class="kpi-dam-name"><b>${esc(f.gene||'')}</b><small>${ownerSpan(f.owner)} · ${esc(f.species||'')}${f.year?' · '+esc(f.year)+'年':''}</small></div>
+        ${num('總蛋數',sum.totalEggs)}${num('有效蛋',sum.goodEggs,'#2a6b3a')}${num('廢蛋',sum.badEggs,sum.badEggs?'#8b0000':'')}${num('有效率',sum.totalEggs?sum.quality.toFixed(1)+'%':'—')}
         ${kpiBlock || '<div></div>'}
       </div>
-      <div style="margin-top:10px;display:flex;justify-content:flex-end"><button class="action-btn" style="max-width:150px;padding:7px 12px" onclick="imOpenKPIEdit(\'${f._id}\')">產蛋紀錄</button></div>
+      <div class="kpi-dam-foot">
+        <div class="kpi-clutches">${clutchLines || `<div class="kpi-clutch">${hasLegacy?'舊資料待補產蛋日期':'尚無產蛋紀錄'}</div>`}</div>
+        <button class="action-btn" onclick="imOpenKPIEdit('${esc(f._id)}')">產蛋紀錄</button>
+      </div>
     </div>`;
   });
   html += '</div>';
   document.getElementById('im-kpi-panels').innerHTML = html;
 };
 
+// 一筆產蛋紀錄的編輯列；孵過的在下面寫孵化結果，記錯了可以清掉
+function imKpiEditRow(r, status) {
+  const line = status ? statusText(status) : '';
+  return `<div class="kpi-rec" data-kpi-row data-id="${esc(r.id)}">
+      <div><label class="form-label">產蛋日期</label><input class="form-input kpi-rec-date" type="date" value="${r.date}" aria-label="產蛋日期"></div>
+      <div><label class="form-label">總蛋數</label><input class="form-input kpi-rec-total" type="number" min="0" inputmode="numeric" value="${r.totalEggs}" aria-label="總蛋數"></div>
+      <div><label class="form-label">廢蛋數</label><input class="form-input kpi-rec-bad" type="number" min="0" inputmode="numeric" value="${r.badEggs}" aria-label="廢蛋數"></div>
+      <button type="button" class="action-btn danger" onclick="this.closest('[data-kpi-row]').remove()">刪除</button>
+      ${line?`<div class="kpi-rec-hatch"><span>${line}</span>${r.hatches?.length?`<button type="button" onclick="imKPIClearHatch(this)">清掉孵化紀錄</button>`:''}</div>`:''}
+    </div>`;
+}
+window.imKPIClearHatch = (btn) => {
+  const row = btn.closest('[data-kpi-row]');
+  row.dataset.clearHatch = '1';
+  btn.closest('.kpi-rec-hatch').textContent = '孵化紀錄會在儲存後清掉';
+};
+
 window.imOpenKPIEdit = (femaleId) => {
   const f = IM.females.find(x=>x._id===femaleId);
   if (!f) return;
   const type = imKpiSpeciesType(f);
-  const records = imKpiRecords(f).sort((a,b)=>b.date.localeCompare(a.date));
-  const legacyTotal = Math.max(0, Number(f.totalEggs||0)||0);
-  const legacyBad = Math.max(0, Number(f.deadFetus ?? f.slugs ?? 0)||0);
-  const rows = records.length ? records.map(r=>`<div style="display:grid;grid-template-columns:1fr 90px 90px auto;gap:8px;align-items:end;margin-bottom:8px" data-kpi-row data-id="${r.id}">
-      <div><label class="form-label">產蛋日期</label><input class="form-input kpi-rec-date" type="date" value="${r.date}"></div>
-      <div><label class="form-label">總蛋數</label><input class="form-input kpi-rec-total" type="number" min="0" value="${r.totalEggs}"></div>
-      <div><label class="form-label">廢蛋數</label><input class="form-input kpi-rec-bad" type="number" min="0" value="${r.badEggs}"></div>
-      <button class="action-btn danger" style="height:38px" onclick="this.closest('[data-kpi-row]').remove()">刪除</button>
-    </div>`).join('') : '';
-
-  const legacyNote = (!records.length && (legacyTotal||legacyBad)) ? `<div class="im-alert" style="margin-bottom:12px">⚠️ 這隻有舊 KPI 數字：總蛋 ${legacyTotal}、廢蛋 ${legacyBad}。請補上產蛋日期後儲存，系統會轉成正式年度紀錄。</div>` : '';
-  const defaultTotal = (!records.length ? legacyTotal : 0);
-  const defaultBad = (!records.length ? legacyBad : 0);
+  const clutches = damClutches(f, { today: todayTW(), rows: [...(IM.sales||[]), ...(IM.animals||[])] });
+  const legacy = legacyEggs(f);
+  const days = INCUBATION[speciesKey(f.species)];
+  const intro = [type==='ball_python'?'球蟒：同一年度最多一筆產蛋紀錄。':type==='leopard_gecko'?'豹紋守宮：同一年可記錄多次產蛋。':'',
+    days?`填了產蛋日期會算大約哪幾天孵化（${days.min}～${days.max} 天）。`:''].filter(Boolean).join('');
 
   document.getElementById('im-modal-body').innerHTML = `
     <div class="im-modal-title">產蛋紀錄 — ${esc((f.gene||'').substring(0,38))}</div>
-    <div style="font-size:11px;color:var(--muted);margin:-10px 0 14px">${type==='ball_python'?'球蟒：同一年度最多一筆產蛋紀錄。':'豹紋守宮：同一年可記錄多次產蛋。'}</div>
-    ${legacyNote}
-    <div id="kpi-record-list">${rows}</div>
-    <div style="border-top:1px solid rgba(181,115,58,.12);padding-top:14px;margin-top:10px">
+    <div style="font-size:11px;color:var(--muted);margin:-10px 0 14px">${intro}</div>
+    ${legacy?`<div class="im-alert" style="margin-bottom:12px">⚠️ 這隻有舊 KPI 數字：總蛋 ${legacy.totalEggs}、廢蛋 ${legacy.badEggs}。請補上產蛋日期後儲存，系統會轉成正式年度紀錄。</div>`:''}
+    <div id="kpi-record-list" data-opened="${esc(JSON.stringify(clutches.map(c=>c.record.id)))}">${clutches.map(c=>imKpiEditRow(c.record,c.status)).join('')}</div>
+    <div class="kpi-new">
       <div style="font-size:12px;font-weight:700;margin-bottom:9px">新增產蛋紀錄</div>
-      <div style="display:grid;grid-template-columns:1fr 100px 100px;gap:8px">
-        <div><label class="form-label">產蛋日期</label><input class="form-input" id="kpi-new-date" type="date"></div>
-        <div><label class="form-label">總蛋數</label><input class="form-input" id="kpi-new-total" type="number" min="0" value="${defaultTotal}"></div>
-        <div><label class="form-label">廢蛋數</label><input class="form-input" id="kpi-new-bad" type="number" min="0" value="${defaultBad}"></div>
+      <div class="kpi-rec kpi-rec-new">
+        <div><label class="form-label" for="kpi-new-date">產蛋日期</label><input class="form-input" id="kpi-new-date" type="date"></div>
+        <div><label class="form-label" for="kpi-new-total">總蛋數</label><input class="form-input" id="kpi-new-total" type="number" min="0" inputmode="numeric" value="${legacy?.totalEggs||0}"></div>
+        <div><label class="form-label" for="kpi-new-bad">廢蛋數</label><input class="form-input" id="kpi-new-bad" type="number" min="0" inputmode="numeric" value="${legacy?.badEggs||0}"></div>
       </div>
-      <button class="action-btn" style="margin-top:9px;width:100%" onclick="imKPIAddRecord('${femaleId}')">＋ 加入這次產蛋</button>
+      <button type="button" class="action-btn" style="margin-top:9px;width:100%" onclick="imKPIAddRecord('${esc(femaleId)}')">＋ 再加一筆</button>
     </div>
     <div class="im-form-actions">
       <button class="im-btn-cancel" onclick="imCloseModal()">取消</button>
-      <button class="submit-btn" style="width:auto;padding:8px 24px" onclick="imSaveKPIData('${femaleId}')">儲存全部紀錄</button>
+      <button class="submit-btn" id="kpi-save-btn" style="width:auto;padding:8px 24px" onclick="imSaveKPIData('${esc(femaleId)}')">儲存</button>
     </div>`;
   document.getElementById('im-modal-overlay').classList.add('show');
 };
 
+// 把「新增」那排搬進清單；日期沒填或不對就回傳 false
 window.imKPIAddRecord = (femaleId) => {
   const f = IM.females.find(x=>x._id===femaleId);
-  if (!f) return;
-  const date = imKpiNormalizeDate(document.getElementById('kpi-new-date')?.value);
-  const total = Math.max(0, parseInt(document.getElementById('kpi-new-total')?.value)||0);
-  const bad = Math.max(0, parseInt(document.getElementById('kpi-new-bad')?.value)||0);
-  if (!date) { window.showToast('❌ 請選擇產蛋日期'); return; }
-  if (bad > total) { window.showToast('❌ 廢蛋數不能大於總蛋數'); return; }
+  if (!f) return false;
+  const date = eggDay(document.getElementById('kpi-new-date')?.value);
+  const totalEggs = Math.max(0, parseInt(document.getElementById('kpi-new-total')?.value)||0);
+  const badEggs = Math.max(0, parseInt(document.getElementById('kpi-new-bad')?.value)||0);
+  if (!date) { window.showToast('❌ 請選擇產蛋日期'); return false; }
+  if (badEggs > totalEggs) { window.showToast('❌ 廢蛋數不能大於總蛋數'); return false; }
   const existingRows = [...document.querySelectorAll('#kpi-record-list [data-kpi-row]')];
   if (imKpiSpeciesType(f)==='ball_python') {
     const y = date.slice(0,4);
     if (existingRows.some(row=>String(row.querySelector('.kpi-rec-date')?.value||'').slice(0,4)===y)) {
-      window.showToast(`❌ 球蟒 ${y} 年已經有產蛋紀錄，請直接修改原紀錄`); return;
+      window.showToast(`❌ 球蟒 ${y} 年已經有產蛋紀錄，請直接修改原紀錄`); return false;
     }
   }
   const id = `egg_${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
-  document.getElementById('kpi-record-list').insertAdjacentHTML('beforeend', `<div style="display:grid;grid-template-columns:1fr 90px 90px auto;gap:8px;align-items:end;margin-bottom:8px" data-kpi-row data-id="${id}">
-    <div><label class="form-label">產蛋日期</label><input class="form-input kpi-rec-date" type="date" value="${date}"></div>
-    <div><label class="form-label">總蛋數</label><input class="form-input kpi-rec-total" type="number" min="0" value="${total}"></div>
-    <div><label class="form-label">廢蛋數</label><input class="form-input kpi-rec-bad" type="number" min="0" value="${bad}"></div>
-    <button class="action-btn danger" style="height:38px" onclick="this.closest('[data-kpi-row]').remove()">刪除</button>
-  </div>`);
+  document.getElementById('kpi-record-list').insertAdjacentHTML('beforeend', imKpiEditRow({ id, date, totalEggs, badEggs }));
   document.getElementById('kpi-new-date').value='';
   document.getElementById('kpi-new-total').value='0';
   document.getElementById('kpi-new-bad').value='0';
+  return true;
 };
 
 window.imSaveKPIData = async (femaleId) => {
   const f = IM.females.find(x=>x._id===femaleId);
-  if (!f) return;
-  const rows = [...document.querySelectorAll('#kpi-record-list [data-kpi-row]')];
-  const eggRecords = [];
+  const list = document.getElementById('kpi-record-list'), btn = document.getElementById('kpi-save-btn');
+  if (!f || !list || btn?.disabled) return;
+  // T-0078：新增那排填了日期、忘了按「再加一筆」也一起存；只填蛋數沒填日期就提醒
+  const newDate = document.getElementById('kpi-new-date')?.value;
+  if (newDate) { if (!imKPIAddRecord(femaleId)) return; }
+  else if (parseInt(document.getElementById('kpi-new-total')?.value) > 0) { window.showToast('❌ 新增的那筆還沒選產蛋日期'); document.getElementById('kpi-new-date')?.focus(); return; }
+  const edited = [];
   const seenYears = new Set();
-  for (const row of rows) {
-    const date = imKpiNormalizeDate(row.querySelector('.kpi-rec-date')?.value);
+  for (const row of list.querySelectorAll('[data-kpi-row]')) {
+    const date = eggDay(row.querySelector('.kpi-rec-date')?.value);
     const totalEggs = Math.max(0, parseInt(row.querySelector('.kpi-rec-total')?.value)||0);
     const badEggs = Math.max(0, parseInt(row.querySelector('.kpi-rec-bad')?.value)||0);
     if (!date) { window.showToast('❌ 每筆產蛋紀錄都必須有日期'); return; }
@@ -5036,23 +5561,25 @@ window.imSaveKPIData = async (femaleId) => {
       if (seenYears.has(y)) { window.showToast(`❌ 球蟒 ${y} 年只能有一筆產蛋紀錄`); return; }
       seenYears.add(y);
     }
-    eggRecords.push({ id: row.dataset.id || `egg_${Date.now()}`, date, totalEggs, badEggs });
+    edited.push({ id: row.dataset.id || `egg_${Date.now()}`, date, totalEggs, badEggs, clearHatch: row.dataset.clearHatch === '1' });
   }
-  eggRecords.sort((a,b)=>a.date.localeCompare(b.date));
-  const latest = eggRecords[eggRecords.length-1];
-  const data = {
-    eggRecords,
-    totalEggs: latest?.totalEggs || 0,
-    deadFetus: latest?.badEggs || 0,
-  };
+  if (btn) { btn.disabled = true; btn.textContent = '儲存中…'; }
   try {
-    await updateDoc(doc(db2, COL.females, femaleId), data);
+    // 孵化結果照原本的留著（egg-hatch.mjs 的 mergeEggEdits）
+    const data = await saveEggEdits({ sdk: inventorySDK, db: db2, damId: femaleId, edited, openedIds: JSON.parse(list.dataset.opened || '[]') });
     const idx = IM.females.findIndex(x=>x._id===femaleId);
     if (idx>-1) IM.females[idx] = {...IM.females[idx], ...data};
-    window.showToast('✅ 產蛋紀錄與 KPI 已更新！');
+    const latest = data.eggRecords.at(-1), due = latest && !latest.hatches ? hatchWindow(latest.date, f.species) : null;
+    const soon = due && daysBetween(todayTW(), due.to) >= 0 ? `，大約 ${shortDay(due.from)}～${shortDay(due.to)} 孵化` : '';
+    window.showToast(`✅ 產蛋紀錄已存${soon}`);
     imCloseModal();
     imRenderKPI();
-  } catch(e) { window.showToast('❌ 儲存失敗：'+e.message); }
+    hatchEggRefresh();
+    window.imTodayRefresh?.();
+  } catch(e) {
+    window.showToast('❌ 儲存失敗：'+e.message);
+    if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
+  }
 };
 
 // ── HATCH REGISTRATION ───────────────────────────
@@ -5083,8 +5610,173 @@ window.hatchParentSelectionChanged = (which) => {
     gene: opt?.dataset?.gene || '',
     code: opt?.dataset?.code || ''
   });
+  // T-0077：選了母蛇 → 照交配紀錄帶入公蛇；自己改了公蛇 → 之後換母蛇就不再幫忙換掉
+  if (which === 'sire') delete sel.dataset.autoSire;
+  hatchParentHints(which === 'dam');
+};
+// 母蛇、出生日、編號有變：公蛇提示（T-0077）和這胎的產蛋紀錄（T-0078）都重算
+function hatchParentHints(fill = false) {
+  hatchApplySireSuggestion(fill);
+  hatchEggRefresh();
+}
+
+// T-0077：出蛋登記依交配紀錄帶入公蛇（規則在 hatch-sire.mjs：只在對得上唯一一隻時才帶）。
+// 提示寫在母蛇下面，因為是選了母蛇才帶的。
+function hatchSireHintEl() {
+  let el = document.getElementById('hatch-sire-hint');
+  if (el) return el;
+  const group = document.getElementById('hatch-dam')?.closest('.form-group');
+  if (!group) return null;
+  el = document.createElement('div');
+  el.id = 'hatch-sire-hint';
+  el.className = 'hatch-sire-hint';
+  el.setAttribute('aria-live', 'polite');
+  el.hidden = true;
+  group.appendChild(el);
+  return el;
+}
+function hatchFlashSire(sel) {
+  sel.classList.remove('hatch-filled');
+  void sel.offsetWidth;
+  sel.classList.add('hatch-filled');
+  setTimeout(() => sel.classList.remove('hatch-filled'), 2400);
+}
+// fill=true：剛選了母蛇，可以幫忙選公蛇；false：只更新提示（換日期、換所有人、選公蛇時）
+window.hatchApplySireSuggestion = (fill = false) => {
+  const hint = hatchSireHintEl();
+  const damSel = document.getElementById('hatch-dam');
+  const sireSel = document.getElementById('hatch-sire');
+  if (!hint || !damSel || !sireSel) return;
+  const say = (text, tone = '') => { hint.textContent = text; hint.dataset.tone = tone; hint.hidden = !text; };
+  // 公蛇是上次幫忙帶的、使用者沒自己改過（autoActive）：跟著交配紀錄換；自己選的不動
+  const auto = sireSel.dataset.autoSire || '';
+  const autoActive = !!auto && sireSel.value === auto;
+  if (auto && !autoActive) delete sireSel.dataset.autoSire;
+  const opt = damSel.options?.[damSel.selectedIndex];
+  const s = damSel.value && opt ? suggestSire({
+    dam: { _id: damSel.value, gene: opt.dataset.gene || '', owner: opt.dataset.owner || '' },
+    breeding: IM.breeding || [], males: IM.males || [], females: IM.females || [],
+    hatchDate: document.getElementById('hatch-date')?.value || '',
+  }) : { status: 'none' };
+  // 換了母蛇或出生日，原本幫忙帶的公蛇已經對不上：清掉，不留一個沒根據的選擇
+  if (autoActive && s.status !== 'one') {
+    sireSel.value = '';
+    delete sireSel.dataset.autoSire;
+  }
+  if (s.status === 'one') {
+    const id = String(s.male._id);
+    const name = s.male.gene + (s.male.owner ? `（${s.male.owner}）` : '');
+    const when = s.lastDate ? `最近一次 ${s.lastDate}，共 ${s.times} 次` : `共 ${s.times} 次`;
+    const listed = () => [...sireSel.options].some(o => o.value === id);
+    // 剛選母蛇而公蛇是空的、或公蛇是上次幫忙帶的，才幫忙選；使用者清空的不會在換日期時又被填回去
+    if (autoActive || (fill && !sireSel.value)) {
+      const ownerSel = document.getElementById('hatch-sire-owner');
+      if (!listed() && ownerSel && !ownerSel.disabled) { ownerSel.value = s.male.owner || ''; hatchRefreshParentOptions('sire'); }
+      if (listed()) {
+        sireSel.value = id;
+        sireSel.dataset.autoSire = id;
+        hatchFlashSire(sireSel);
+        return say(`🔗 公蛇已照交配紀錄帶入：${name}。${when}；不對可以在上面改`, 'ok');
+      }
+      sireSel.value = '';
+      delete sireSel.dataset.autoSire;
+      return say(`交配紀錄是跟 ${name} 配；牠是別人的公蛇，要選牠請把最上面的所有人改成「內部合作」`, 'warn');
+    }
+    if (!sireSel.value) return say(`交配紀錄是跟 ${name} 配。${when}`);
+    if (sireSel.value === id) return say(`${sireSel.dataset.autoSire === id ? '🔗 公蛇已照交配紀錄帶入' : '✓ 公蛇跟交配紀錄一樣'}：${name}。${when}`, 'ok');
+    return say(`⚠ 交配紀錄是跟 ${name} 配，跟上面選的公蛇不一樣，請再確認`, 'warn');
+  }
+  if (s.status === 'many') return say(`這段時間跟 ${s.genes.length} 隻公蛇配過：${s.genes.join('、')}。請在上面自己選`, 'warn');
+  if (s.status === 'dam-ambiguous') return say('有同名的母蛇，交配紀錄分不出是哪一隻，請在上面自己選公蛇');
+  if (s.status === 'male-ambiguous') return say(`交配紀錄的公蛇「${s.gene}」有同名的不只一隻，請在上面自己選`);
+  if (s.status === 'missing') return say(`交配紀錄的公蛇「${s.gene}」不在目前的公蛇清單（可能已賣出或封存），請在上面自己選`);
+  return say('');
 };
 
+// T-0078：出蛋登記連到母蛇的產蛋紀錄（規則在 egg-hatch.mjs）。選了母蛇就列出牠的產蛋紀錄，
+// 天數對得上的先幫忙選；沒有紀錄可以在這裡補產蛋日期。存檔後孵出幾隻、死胎記回母蛇 KPI。
+function hatchEggContext() {
+  const damSel = document.getElementById('hatch-dam');
+  const dam = damSel?.value ? (IM.females || []).find(f => String(f._id) === damSel.value) : null;
+  const species = String(dam?.species || '').trim() || SPECIES_MAP_HATCH[document.getElementById('hatch-species')?.value] || '';
+  return { dam, species, born: eggDay(document.getElementById('hatch-date')?.value), sel: document.getElementById('hatch-egg-record'), dateEl: document.getElementById('hatch-egg-date') };
+}
+function hatchEggRefresh() {
+  const group = document.getElementById('hatch-dam')?.closest('.form-group');
+  if (!group) return;
+  let box = document.getElementById('hatch-egg-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'hatch-egg-box';
+    box.className = 'hatch-egg-box';
+    box.hidden = true;
+    box.innerHTML = `<div class="hatch-egg-head"><label class="form-label" for="hatch-egg-record">這胎是哪一次產的蛋</label><button type="button" id="hatch-egg-open">看產蛋紀錄</button></div>
+      <select class="form-select" id="hatch-egg-record"></select>
+      <input class="form-input" type="date" id="hatch-egg-date" aria-label="產蛋日期" hidden>
+      <div class="hatch-egg-note" id="hatch-egg-note" aria-live="polite"></div>`;
+    group.appendChild(box);
+    box.querySelector('#hatch-egg-record').addEventListener('change', e => { e.target.dataset.mine = '1'; hatchEggNote(); });
+    box.querySelector('#hatch-egg-date').addEventListener('change', hatchEggNote);
+    box.querySelector('#hatch-egg-open').addEventListener('click', () => imOpenKPIEdit(document.getElementById('hatch-dam').value));
+  }
+  const { dam, species, born, sel, dateEl } = hatchEggContext();
+  box.hidden = !dam || !laysEggs(species); // 紅尾蚺直接生小蛇，沒有蛋
+  if (box.hidden) { delete sel.dataset.dam; return; }
+  const sameDam = sel.dataset.dam === String(dam._id);
+  if (!sameDam) { dateEl.value = ''; delete sel.dataset.mine; sel.dataset.dam = String(dam._id); }
+  const mine = sel.dataset.mine === '1' ? sel.value : '';
+  const { options, pick } = eggChoices({ records: eggRecords(dam), species, hatchDate: born, code: hatchGetCode() || '' });
+  const label = o => [`${o.record.date.replace(/-/g, '/')} 產${o.record.totalEggs ? ` ${o.record.totalEggs} 顆` : ''}`, `孵了 ${o.days} 天`,
+    o.linked ? '這胎已經記過' : o.used ? `已記孵出 ${hatchTotals(o.record).hatched} 隻` : ''].filter(Boolean).join('・');
+  sel.innerHTML = options.map(o => `<option value="${esc(o.id)}">${esc(label(o))}</option>`).join('')
+    + (legacyEggs(dam) ? '' : '<option value="new">還沒有這次的紀錄，補產蛋日期</option>') + '<option value="none">不用記到母蛇 KPI</option>';
+  const wanted = mine || pick || 'new';
+  sel.value = [...sel.options].some(o => o.value === wanted) ? wanted : 'none';
+  hatchEggNote();
+}
+// 現在選的這一筆要怎麼記；回傳 null 就是不記，error 是要先改的地方
+function hatchEggSelection() {
+  const box = document.getElementById('hatch-egg-box'), { dam, species, born, sel, dateEl } = hatchEggContext();
+  if (!box || box.hidden || !dam || sel.value === 'none' || (sel.value === 'new' && !dateEl.value)) return null;
+  const link = { damId: String(dam._id), species };
+  if (sel.value !== 'new') {
+    const record = eggRecords(dam).find(r => r.id === sel.value);
+    return record ? { ...link, recordId: record.id, laid: record.date, record } : null;
+  }
+  const laid = eggDay(dateEl.value), same = laid && sameYearRecord(eggRecords(dam), laid, species);
+  if (!laid) return { error: '產蛋日期看不懂，請重新選' };
+  if (born && daysBetween(laid, born) < 0) return { error: '產蛋日期不能比出生日期晚' };
+  if (same && same.date !== laid) return { error: `球蟒 ${laid.slice(0, 4)} 年已經有一筆產蛋紀錄（${same.date.replace(/-/g, '/')}），請直接選那一筆` };
+  return { ...link, recordId: '', laidDate: laid, laid };
+}
+function hatchEggNote() {
+  const note = document.getElementById('hatch-egg-note'), { dam, species, born, sel, dateEl } = hatchEggContext();
+  if (!note || !dam) return;
+  dateEl.hidden = sel.value !== 'new';
+  const say = (text, tone = '') => { note.textContent = text; note.dataset.tone = tone; };
+  const old = legacyEggs(dam), known = INCUBATION[speciesKey(species)], link = hatchEggSelection();
+  if (old) return say(`這隻有以前的蛋數（總蛋 ${old.totalEggs}、廢蛋 ${old.badEggs}）還沒填日期，按「看產蛋紀錄」補上，這胎才能一起記。`, 'warn');
+  if (link?.error) return say('⚠ ' + link.error, 'warn');
+  if (!link) return say(sel.value === 'new' ? '填產蛋日期，存檔時會一起記到母蛇 KPI；不記得可以空著。' : '');
+  if (!born) return say('');
+  const days = daysBetween(link.laid, born), odd = known && (days < known.min - 12 || days > known.max + 25);
+  if (odd) return say(`⚠ 從產蛋到出生是 ${days} 天，一般是 ${known.min}～${known.max} 天，請確認是不是這一次`, 'warn');
+  const others = (link.record?.hatches || []).filter(h => h.code !== hatchGetCode());
+  if (others.length) return say(`這次產蛋已經記過孵出 ${hatchTotals({ hatches: others }).hatched} 隻。同一窩分批出殼就這樣存；如果是別胎，請換一筆或換母蛇。`, 'warn');
+  return say(`🥚 孵了 ${days} 天${known ? `（一般 ${known.min}～${known.max} 天）` : ''}。存檔後，孵出幾隻和死胎會記到這一筆。`, 'ok');
+}
+// 寫回母蛇 KPI。小蛇已經建好了，這裡失敗只提醒，再按一次存入就會補記
+async function hatchSaveEggs(link, { code, date, hatched, dead }) {
+  try {
+    const { damId, recordId, laidDate, species } = link;
+    const record = await saveHatchToDam({ sdk: inventorySDK, db: db2, damId, recordId, laidDate, species, code, date, hatched, dead });
+    const total = hatchTotals(record), short = total.hatched + total.dead > record.totalEggs;
+    return { ok: true, text: `🥚 母蛇 KPI 已更新（${record.date.replace(/-/g, '/')} 產蛋那一筆）：總蛋 ${record.totalEggs}、廢蛋 ${record.badEggs}、孵出 ${total.hatched} 隻。${short ? '孵出加死胎比原本填的總蛋數多，請到母蛇 KPI 確認。' : ''}` };
+  } catch (e) {
+    console.error('[hatch egg link]', e);
+    return { ok: false, text: `⚠ 母蛇 KPI 沒記到：${e.message}。再按一次「存入系統」就會補記，不會重複建立小蛇。` };
+  }
+}
 
 function hatchForceParentSelectUI() {
   const makeSide = (which, label, sexLabel) => {
@@ -5165,13 +5857,8 @@ window.addEventListener('load', () => {
 });
 
 window.hatchRefreshParentOptions = (only = '') => {
-document.addEventListener('click', (e) => {
-  const hatchPage = document.getElementById('page-hatch') || document.getElementById('view-hatch');
-  if (hatchPage && hatchPage.contains(e.target)) {
-    hatchForceParentSelectUI();
-  }
-}, true);
-
+  // T-0077：拿掉這裡原本每次都加一個的 document 點擊監聽——它找的 page-hatch／view-hatch 不存在，
+  // 從來沒作用，只會越加越多（選單每次 focus 都會呼叫這裡）。
   const sireOwner = document.getElementById('hatch-sire-owner')?.value || '';
   const damOwner = document.getElementById('hatch-dam-owner')?.value || '';
   const sireSel = document.getElementById('hatch-sire');
@@ -5224,6 +5911,7 @@ document.addEventListener('click', (e) => {
     maleCount: filterOwner(malesSource, sireOwner).length,
     femaleCount: filterOwner(femalesSource, damOwner).length
   });
+  hatchParentHints(); // 選單重建後更新提示
 };
 
 window.hatchSyncArrivalDate = () => {
@@ -5257,6 +5945,7 @@ window.hatchUpdateCode = () => {
     else el.textContent = `${code}-01 ~ -${String(liveCount).padStart(2,'0')}`;
   }
   hatchGenRows();
+  hatchParentHints(); // 出生日改了，交配紀錄和產蛋紀錄的範圍跟著變
 };
 
 window.hatchGenRows = () => {
@@ -5348,6 +6037,60 @@ window.hatchUpdateDestSummary = () => {
   el.innerHTML = `本胎去向：<b style="color:#7a4a18">💰 銷售 ${sales} 隻</b>　<b style="color:#3f6f9f">🐍 自留 ${breeder} 隻</b>${unknownBreeder?`　<span style="color:#8b0000">⚠ 自留有 ${unknownBreeder} 隻尚未選性別</span>`:''}`;
 };
 
+// T-0077：出蛋登記存好後，一鍵到清單看這一胎（搜尋帶好編號、其他篩選清掉）。
+// 搜尋用「編號-」：CPR261225#1- 不會連 #10、#11 胎一起找出來。
+function hatchClutchLinks(code, items) {
+  const q = `${code}-`;
+  const links = [];
+  if (items.some(x => x.dest === 'sales')) links.push(['im-sales', '💰 到銷售記錄看這一胎']);
+  if (items.some(x => x.dest === 'breeder' && x.sex === 'F')) links.push(['im-females', '🐍 到母蛇清單看自留']);
+  if (items.some(x => x.dest === 'breeder' && x.sex === 'M')) links.push(['im-males', '🐍 到公蛇清單看自留']);
+  return links.length ? `<div class="hatch-clutch-links">${links.map(([page, label]) =>
+    `<button type="button" class="action-btn" onclick="hatchShowClutch('${page}', this.dataset.q)" data-q="${esc(q)}">${label}</button>`).join('')}</div>` : '';
+}
+const imSetField = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+// 銷售記錄換成只看某一胎或某個階段，其他篩選先清掉
+function imSetSalesFilter({ q = '', stage = 'all' } = {}) {
+  imSetField('im-q-sales', q);
+  ['im-f-sales-status', 'im-f-sales-owner', 'im-f-sales-year'].forEach(id => imSetField(id, ''));
+  imSetField('im-f-sales-archive', 'active');
+  imSetField('im-f-sales-stage', stage);
+}
+window.hatchShowClutch = (page, q) => {
+  const set = imSetField;
+  if (page === 'im-sales') imSetSalesFilter({ q });
+  else {
+    const kind = page === 'im-males' ? 'males' : 'females';
+    set(`im-q-${kind}`, q);
+    [`im-f-${kind}-species`, `im-f-${kind}-owner`, `im-f-${kind}-status`].forEach(id => set(id, ''));
+  }
+  if (typeof window.mobileAdminGo === 'function') window.mobileAdminGo(page);
+  else window.showPage?.(page, null);
+};
+
+// 從「今天要處理」過來：打開出蛋登記並選好這隻母蛇
+window.hatchOpenForDam = async id => {
+  window.mobileAdminGo('im-hatch');
+  await imLoadBreedingFast(false);
+  const dam = IM.females.find(f => f._id === id), codeOf = (map, name) => Object.keys(map).find(code => map[code] === name);
+  if (!dam) { window.showToast('❌ 找不到這隻母蛇，可能已經封存'); return; }
+  // 編號看所有人和物種，先換成這隻母蛇的；跨人配種的再自己改成內部合作
+  imSetField('hatch-owner', codeOf(OWNER_MAP, dam.owner) || 'X');
+  const species = codeOf(SPECIES_FULL, speciesKey(dam.species));
+  if (species) imSetField('hatch-species', species);
+  hatchOwnerChanged();
+  imSetField('hatch-dam', id);
+  hatchParentSelectionChanged('dam');
+  document.getElementById('hatch-dam')?.scrollIntoView({ block: 'center', behavior: 'instant' });
+};
+
+// 這胎記好了：下一胎重新幫忙選產蛋紀錄
+function hatchEggDone() {
+  const { sel, dateEl } = hatchEggContext();
+  if (sel) { delete sel.dataset.mine; dateEl.value = ''; }
+  hatchEggRefresh();
+}
+
 window.hatchSave = async (legacyTarget='') => {
   hatchNormalizeDeadFetus();
   const total = Math.max(0, parseInt(document.getElementById('hatch-count')?.value) || 0);
@@ -5355,7 +6098,19 @@ window.hatchSave = async (legacyTarget='') => {
   const count = Math.max(0, total - dead);
   const code = hatchGetCode();
   if (!code) { window.showToast('❌ 請填寫完整基本資訊'); return; }
-  if (count <= 0) { window.showToast('❌ 沒有存活小蛇可以建立'); return; }
+  const eggLink = hatchEggSelection();
+  if (eggLink?.error) { window.showToast('❌ ' + eggLink.error); document.getElementById('hatch-egg-box')?.scrollIntoView({ block: 'center' }); return; }
+  if (count <= 0) {
+    if (!eggLink || !total) { window.showToast('❌ 沒有存活小蛇可以建立'); return; }
+    // 整胎都沒孵出來：不建立小蛇，只把結果記到母蛇 KPI
+    if (!await askConfirm(`這胎 ${total} 顆都是死胎，不會建立小蛇。\n要把結果記到母蛇 KPI（${eggLink.laid.replace(/-/g,'/')} 產蛋那一筆）嗎？`)) return;
+    const saved = await hatchSaveEggs(eggLink, { code, date: document.getElementById('hatch-date').value, hatched: 0, dead });
+    const box = document.getElementById('hatch-result');
+    box.style.display = 'block';
+    box.innerHTML = `<div class="hatch-egg-note" data-tone="${saved.ok?'ok':'warn'}">${esc(saved.text)}</div>`;
+    if (saved.ok) { await imLoadSalesFast(true).catch(e=>console.warn('[hatch] refresh', e)); hatchEggDone(); }
+    return;
+  }
 
   // 舊按鈕／舊呼叫仍相容；若傳入 sales/snakes，就視為整胎指定去向。
   if (legacyTarget === 'sales') hatchSetAllDestinations('sales');
@@ -5399,7 +6154,7 @@ window.hatchSave = async (legacyTarget='') => {
 
   const salesCount = items.filter(x=>x.dest==='sales').length;
   const breederCount = items.length - salesCount;
-  if (!confirm(`確定建立本胎 ${items.length} 隻小蛇？\n\n💰 銷售／出清：${salesCount} 隻\n🐍 自留種蛇：${breederCount} 隻\n\n建立後會分別進入對應清單。`)) return;
+  if (!await askConfirm(`確定建立本胎 ${items.length} 隻小蛇？\n\n💰 銷售／出清：${salesCount} 隻\n🐍 自留種蛇：${breederCount} 隻${eggLink?`\n🥚 母蛇 KPI：記到 ${eggLink.laid.replace(/-/g,'/')} 產蛋那一筆`:''}\n\n建立後會分別進入對應清單。`)) return;
 
   const resultEl = document.getElementById('hatch-result');
   const saveBtn = document.getElementById('hatch-save-mixed-btn');
@@ -5419,6 +6174,7 @@ window.hatchSave = async (legacyTarget='') => {
     });
     const result = await createHatchOnce({ sdk: inventorySDK, db: db2, entries });
     saved = result.created; savedSales = result.createdSales; savedBreeders = result.createdBreeders; skipped = result.skipped;
+    const eggs = eggLink ? await hatchSaveEggs(eggLink, { code, date: dateVal, hatched: count, dead }) : null;
 
     // 一次重新抓銷售＋種蛇核心資料，避免手機為了出蛋登記連鼠量／交配都重抓。
     await imLoadSalesFast(true);
@@ -5432,8 +6188,11 @@ window.hatchSave = async (legacyTarget='') => {
         本胎總蛋 ${total} 顆，死胎 ${dead} 顆，存活 ${count} 隻。<br>
         💰 ${savedSales} 隻已進入「銷售記錄」；🐍 ${savedBreeders} 隻已進入「公蛇／母蛇」種蛇清單。
       </div>
+      ${eggs?`<div class="hatch-egg-note" data-tone="${eggs.ok?'ok':'warn'}">${esc(eggs.text)}</div>`:''}
+      ${hatchClutchLinks(code, items)}
     </div>`;
-    window.showToast(`✅ 已建立 ${saved} 隻：銷售 ${savedSales}／自留 ${savedBreeders}`);
+    window.showToast(eggs && !eggs.ok ? '⚠️ 小蛇已建立，但母蛇 KPI 沒記到' : `✅ 已建立 ${saved} 隻：銷售 ${savedSales}／自留 ${savedBreeders}`);
+    if (!eggs || eggs.ok) hatchEggDone();
   } catch(e) {
     resultEl.innerHTML = `<div style="color:#8b0000;font-size:12px">❌ 儲存未完成，這一批未寫入。${e.message}</div>`;
     window.showToast('❌ 儲存失敗：'+e.message);
@@ -5449,14 +6208,14 @@ window.showPage = (page, btn) => {
   origShowPage2(page, btn);
   if (page === 'im-hatch') {
     (async () => {
-      // Set today's date as default
-      const today = new Date().toISOString().split('T')[0];
+      // Set today's date as default（T-0077：用台灣日期；原本凌晨 0～8 點會帶成前一天，編號跟著錯）
+      const today = todayTW();
       const dateEl = document.getElementById('hatch-date');
       const arrivalEl = document.getElementById('hatch-arrival-date');
       if (dateEl && !dateEl.value) dateEl.value = today;
       if (arrivalEl && !arrivalEl.value) arrivalEl.value = dateEl?.value || today;
       try {
-        await imLoadBreedersFast(false);
+        await imLoadBreedingFast(false); // T-0077：公、母之外也載入交配紀錄，用來帶入公蛇
         hatchRefreshParentOptions();
       } catch (e) {
         console.error('[hatch] parent dropdown load failed', e);
@@ -5569,9 +6328,80 @@ function ssBuildPackage(snake) {
     source: 'CB',  // 預設自繁
     frozen: snake.frozen === '是' ? 'yes' : (snake.frozen === '否' ? 'no' : ''),
     price: ssExtractPrice(snake.price),
-    imgUrl: snake.imgUrl || ''
+    imgUrl: snake.imgUrl || '',
+    photos: ssPhotoUrls(snake)
   };
 }
+
+// T-0076：ScaleSwap 刊登要上傳照片——封面加上其他照片（官網上就是標籤圖），去掉重複。
+function ssPhotoUrls(snake) {
+  const list = [snake?.imgUrl, ...(Array.isArray(snake?.photos) ? snake.photos : [])]
+    .map(u => String(u || '').trim()).filter(u => /^(https?:|\/|data:image\/)/i.test(u));
+  return [...new Set(list)].slice(0, 12);
+}
+function ssPhotoFileName(snake, i, type) {
+  const base = String(snake?.code || snake?.nameEn || 'hm_pythons').replace(/[^0-9A-Za-z_-]+/g, '_').replace(/^_+|_+$/g, '') || 'hm_pythons';
+  const ext = /png/i.test(type) ? 'png' : /webp/i.test(type) ? 'webp' : /svg/i.test(type) ? 'svg' : 'jpg';
+  return `${base}-${i + 1}.${ext}`;
+}
+async function ssFetchPhoto(url) {
+  try {
+    const r = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const b = await r.blob();
+    if (!/^image\//i.test(b.type)) throw new Error('不是圖片');
+    return b;
+  } catch (err) {
+    // 讀不到原檔時，改用畫面上的圖重新存一份（畫質幾乎一樣）
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => resolve(im); im.onerror = () => reject(err); im.src = url;
+    });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext('2d').drawImage(img, 0, 0);
+    return await new Promise((resolve, reject) => c.toBlob(b => b ? resolve(b) : reject(err), 'image/jpeg', 0.95));
+  }
+}
+// 手機（觸控）用分享面板一次存進相簿；電腦直接下載。
+const ssPreferShare = () => typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches;
+const SS_PHOTO_FILES = new Map(); // 準備好的照片檔：手機要再按一次時直接叫出分享
+window.ssSavePhotos = async (key, btn) => {
+  const snake = (window.allSnakes || []).find(s => ssSnakeKey(s) === key);
+  const urls = ssPhotoUrls(snake);
+  if (!snake || !urls.length) { showToast('❌ 這隻還沒有照片'); return; }
+  if (btn && !btn.dataset.label) btn.dataset.label = btn.textContent;
+  const done = text => { if (btn) { btn.disabled = false; btn.textContent = text || btn.dataset.label; } };
+  const share = async files => {
+    try {
+      await navigator.share({ files, title: snake.code || snake.nameZh || 'HM Pythons' });
+      SS_PHOTO_FILES.delete(key); done(); showToast(`✅ 好了，共 ${files.length} 張照片`);
+    } catch (err) {
+      if (err?.name === 'AbortError') { done(); return; }
+      if (err?.name === 'NotAllowedError') { done('📲 照片準備好了，再按一次'); return; } // 準備太久，手機要再按一次
+      throw err;
+    }
+  };
+  try {
+    const ready = SS_PHOTO_FILES.get(key);
+    if (ready && ssPreferShare() && navigator.canShare?.({ files: ready })) { await share(ready); return; }
+    if (btn) { btn.disabled = true; btn.textContent = `準備 ${urls.length} 張照片…`; }
+    const blobs = await Promise.all(urls.map(ssFetchPhoto));
+    const files = blobs.map((b, i) => new File([b], ssPhotoFileName(snake, i, b.type), { type: b.type || 'image/jpeg' }));
+    if (ssPreferShare() && navigator.canShare?.({ files })) { SS_PHOTO_FILES.set(key, files); await share(files); return; }
+    for (const file of files) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      await new Promise(r => setTimeout(r, 300));
+    }
+    done(); showToast(`✅ 已下載 ${files.length} 張照片（${files[0].name} 起）`);
+  } catch (err) {
+    console.warn('[ssSavePhotos]', err);
+    done(); showToast('❌ 照片存不下來：' + (err?.message || err) + '；可以點小圖打開後長按存檔');
+  }
+};
 
 // 複製到剪貼簿
 window.ssCopy = (text, btn) => {
@@ -5584,7 +6414,7 @@ window.ssCopy = (text, btn) => {
       btn.style.background = '';
     }, 1500);
   }).catch(err => {
-    alert('複製失敗：' + err.message);
+    showAlert('複製失敗：' + err.message);
   });
 };
 
@@ -5609,18 +6439,56 @@ function ssIsBallPython(snake) {
   return species === 'ball_python' || species === '球蟒' || species === 'ball python' || species === 'ball-python' || species === 'ball-pythons';
 }
 
-function ssGetExportedSet() {
+// T-0076：「已匯出」標記手機和電腦同步（存在後台設定，不動蛇的資料）；這台也記一份，連不上時照樣能用。
+const SS_EXPORT_MARKS_KEY = 'hm_scaleswap_export_marks_v2';
+let ssSyncState = '', ssSyncedAt = 0, ssSyncPromise = null;
+function ssReadExportMarks() {
   try {
-    const raw = JSON.parse(localStorage.getItem(SS_EXPORTED_STORAGE_KEY) || '[]');
-    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+    const v2 = localStorage.getItem(SS_EXPORT_MARKS_KEY);
+    if (v2 !== null) return cleanMarks(JSON.parse(v2));
+    return cleanMarks(JSON.parse(localStorage.getItem(SS_EXPORTED_STORAGE_KEY) || '[]')); // 舊版只記代號
   } catch (_) {
-    return new Set();
+    return {};
   }
 }
-
-function ssSaveExportedSet(set) {
-  localStorage.setItem(SS_EXPORTED_STORAGE_KEY, JSON.stringify([...set]));
+function ssWriteExportMarks(marks) {
+  localStorage.setItem(SS_EXPORT_MARKS_KEY, JSON.stringify(cleanMarks(marks)));
+  localStorage.removeItem(SS_EXPORTED_STORAGE_KEY);
 }
+function ssGetExportedSet() {
+  return new Set(Object.keys(ssReadExportMarks()));
+}
+const ssExportsRef = () => doc(db2, ...SS_EXPORTS_DOC);
+// 跟雲端對一次：雲端有的補到這台、這台新標的傳上去；回傳這台的標記有沒有變
+async function ssSyncExportMarks() {
+  const local = ssReadExportMarks();
+  const plan = await inventorySDK.runTransaction(db2, async tx => {
+    const snap = await tx.get(ssExportsRef());
+    const remote = snap.exists() ? (snap.data() || {}) : {};
+    const p = planExportSync(local, remote);
+    if (p.uploadCount) tx.set(ssExportsRef(), { marks: p.cloud, clearedAt: typeof remote.clearedAt === 'string' ? remote.clearedAt : '', updatedAt: serverTimestamp() });
+    return p;
+  });
+  ssWriteExportMarks(plan.merged);
+  return plan.changed;
+}
+// 打開 ScaleSwap 頁時在背景同步（20 秒內不重複）；不會丟出錯誤，失敗時記在 ssSyncState
+function ssSyncInBackground(force = false) {
+  if (ssSyncPromise || (!force && Date.now() - ssSyncedAt < 20000)) return ssSyncPromise;
+  ssSyncPromise = ssSyncExportMarks()
+    .then(changed => { ssSyncState = 'ok'; return changed; })
+    .catch(err => { console.warn('[ScaleSwap 已匯出同步]', err); ssSyncState = 'failed'; return false; })
+    .finally(() => { ssSyncedAt = Date.now(); ssSyncPromise = null; });
+  return ssSyncPromise;
+}
+async function ssMarkExported(keys) {
+  if (ssSyncPromise) await ssSyncPromise; // 等正在跑的同步做完，免得蓋掉剛標的
+  const marks = ssReadExportMarks(), now = new Date().toISOString();
+  keys.forEach(k => { if (k) marks[k] = now; });
+  ssWriteExportMarks(marks);
+  await ssSyncInBackground(true);
+}
+const SS_SYNC_FAILED_NOTE = '（現在連不上，標記先記在這台，下次打開會自動補同步）';
 
 function ssExtractYearStrict(birthStr) {
   if (!birthStr) return '';
@@ -5713,14 +6581,22 @@ window.ssClearSelection = () => {
   ssUpdateSelectionUi();
 };
 
-window.ssClearExportedMarks = () => {
-  if (!confirm('要清除這台瀏覽器上的 ScaleSwap「已匯出」標記嗎？\\n不會刪除任何蛇的資料。')) return;
-  localStorage.removeItem(SS_EXPORTED_STORAGE_KEY);
-  showToast('✅ 已清除 ScaleSwap 已匯出標記');
+window.ssClearExportedMarks = async () => {
+  if (!await askConfirm('要清除 ScaleSwap 的「已匯出」標記嗎？\n手機和電腦會一起清掉，不會刪除任何蛇的資料。', { ok: '清除標記', cancel: '先不要' })) return;
+  if (ssSyncPromise) await ssSyncPromise; // 等正在跑的同步做完，免得把標記又寫回來
+  ssWriteExportMarks({});
+  try {
+    await setDoc(ssExportsRef(), { marks: {}, clearedAt: new Date().toISOString(), updatedAt: serverTimestamp() });
+    ssSyncState = 'ok'; ssSyncedAt = Date.now();
+    showToast('✅ 已清除 ScaleSwap 已匯出標記（手機和電腦都清掉了）');
+  } catch (err) {
+    console.warn('[ScaleSwap 清除標記]', err);
+    showToast('⚠️ 只清了這台，雲端沒清到：' + (err?.message || err));
+  }
   ssRender();
 };
 
-window.ssExportSelectedCsv = () => {
+window.ssExportSelectedCsv = async () => {
   const all = window.allSnakes || [];
   const selected = all.filter(s => ssSelectedIds.has(ssSnakeKey(s)));
 
@@ -5738,16 +6614,16 @@ window.ssExportSelectedCsv = () => {
   // ScaleSwap 說明中 frozenThawed 為必填；缺少時先阻止匯出，避免整批上傳失敗。
   const missingFrozen = selected.filter(s => !ssFrozenValue(s));
   if (missingFrozen.length) {
-    const names = missingFrozen.slice(0, 8).map(s => s.code || s.nameZh || s.morph || '未命名').join('\\n');
-    alert(`以下 ${missingFrozen.length} 隻尚未設定「接受冷凍食物」，請先到編輯個體補上：\\n\\n${names}${missingFrozen.length > 8 ? '\\n…' : ''}`);
+    const names = missingFrozen.slice(0, 8).map(s => s.code || s.nameZh || s.morph || '未命名').join('\n');
+    showAlert(`以下 ${missingFrozen.length} 隻尚未設定「接受冷凍食物」，請先到編輯個體補上：\n\n${names}${missingFrozen.length > 8 ? '\n…' : ''}`);
     return;
   }
 
   const exported = ssGetExportedSet();
   const repeated = selected.filter(s => exported.has(ssSnakeKey(s)));
   if (repeated.length) {
-    const names = repeated.slice(0, 8).map(s => s.code || s.nameZh || s.morph || '未命名').join('\\n');
-    if (!confirm(`⚠️ 你選的個體中有 ${repeated.length} 隻曾在這台瀏覽器匯出過：\\n\\n${names}${repeated.length > 8 ? '\\n…' : ''}\\n\\n仍要再次匯出嗎？`)) return;
+    const names = repeated.slice(0, 8).map(s => s.code || s.nameZh || s.morph || '未命名').join('\n');
+    if (!await askConfirm(`⚠️ 你選的個體中有 ${repeated.length} 隻曾經匯出過：\n\n${names}${repeated.length > 8 ? '\n…' : ''}\n\n仍要再次匯出嗎？`)) return;
   }
 
   const rows = selected.map(ssCsvRowFromSnake);
@@ -5770,12 +6646,11 @@ window.ssExportSelectedCsv = () => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-  selected.forEach(s => exported.add(ssSnakeKey(s)));
-  ssSaveExportedSet(exported);
+  await ssMarkExported(selected.map(ssSnakeKey));
 
   const exportedCount = selected.length;
   ssSelectedIds.clear();
-  showToast(`✅ 已匯出 ${exportedCount} 隻 ScaleSwap CSV，並標記為已匯出`);
+  showToast(`✅ 已匯出 ${exportedCount} 隻 ScaleSwap CSV，並標記為已匯出${ssSyncState === 'failed' ? '（現在連不上，先記在這台）' : '（手機和電腦都看得到）'}`);
   ssRender();
 };
 
@@ -5799,6 +6674,12 @@ window.ssRender = () => {
   const search = (document.getElementById('ss-search')?.value || '').toLowerCase();
   const list = document.getElementById('ss-list');
   if (!list) return;
+  // T-0076：打開時在背景跟手機／電腦同步「已匯出」標記，有新的就重畫
+  const syncNote = document.getElementById('ss-sync-state');
+  if (syncNote) syncNote.textContent = ssSyncState === 'failed' ? SS_SYNC_FAILED_NOTE : '';
+  ssSyncInBackground()?.then(changed => {
+    if ((changed || ssSyncState === 'failed') && document.getElementById('page-scaleswap')?.classList.contains('active')) ssRender();
+  });
 
   // window.allSnakes 是 Module 1 暴露的全域變數
   const snakesData = window.allSnakes;
@@ -5911,15 +6792,13 @@ window.ssRender = () => {
           ${ssRenderField('要價 Price (NT$)', pkg.price ? String(pkg.price) : '(請手動填寫)', id+'-price')}
 
           <div style="margin-top:14px; padding:12px; background:white; border-radius:6px; border:1px solid rgba(181,115,58,0.15);">
-            <div style="font-size:11px; color:var(--muted); margin-bottom:8px; font-weight:600;">📷 圖片（封面）</div>
-            <div style="display:flex; gap:10px; align-items:flex-start;">
-              <img src="${pkg.imgUrl}" style="width:80px; height:80px; object-fit:cover; border-radius:5px;" onerror="this.style.display='none'">
-              <div style="flex:1;">
-                <div style="font-size:10px; color:var(--muted); word-break:break-all; margin-bottom:6px;">${esc(pkg.imgUrl)}</div>
-                <button onclick="ssCopy('${pkg.imgUrl.replace(/'/g, "\\'")}', this)" style="font-size:11px; padding:4px 10px; background:var(--copper); color:white; border:none; border-radius:4px; cursor:pointer;">📋 複製網址</button>
-                <a href="${pkg.imgUrl}" download target="_blank" style="font-size:11px; padding:4px 10px; background:#4a7fb5; color:white; border:none; border-radius:4px; text-decoration:none; margin-left:6px;">⬇️ 下載</a>
-              </div>
+            <div style="font-size:11px; color:var(--muted); margin-bottom:8px; font-weight:600;">📷 照片（${pkg.photos.length} 張，第一張是封面）</div>
+            ${pkg.photos.length ? `<div class="ss-photo-strip">${pkg.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener" title="打開第 ${i + 1} 張（可長按存檔）"><img src="${esc(u)}" alt="第 ${i + 1} 張" loading="lazy" onerror="this.parentElement.style.display='none'"></a>`).join('')}</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+              <button type="button" class="ss-save-photos" data-ss-key="${esc(snakeKey)}" onclick="ssSavePhotos(this.dataset.ssKey, this)">📥 存下全部照片（${pkg.photos.length} 張）</button>
+              <button type="button" class="ss-copy-cover" data-url="${esc(pkg.photos[0])}" onclick="ssCopy(this.dataset.url, this)">📋 複製封面網址</button>
             </div>
+            <div style="font-size:11px; color:var(--muted); margin-top:6px; line-height:1.6;">手機：按「存下全部照片」→ 選「儲存影像」，一次存進相簿。電腦：存到「下載」資料夾。</div>` : '<div style="font-size:12px; color:#c45;">⚠️ 這隻還沒有照片，先按「編輯」加照片</div>'}
           </div>
         </div>
       </div>
@@ -5952,6 +6831,46 @@ function ssRenderField(label, value, fieldId, multiline) {
 }
 
 
+// ── T-0078：今天要處理（規則在 today-list.mjs，畫面在 today-ui.mjs）──
+let imBackupStatus; // undefined：還沒讀；null：沒有備份過
+const todayList = installTodayList({
+  data: () => ({
+    now: Date.now(), snakes: window.allSnakes || null,
+    core: IM_LAST_SALES_LOAD ? { sales: IM.sales, males: IM.males, females: IM.females, animals: IM.animals, siteOf: imSiteProjectionBySaleId } : null,
+    food: IM_LAST_FOOD_LOAD ? { rows: IM.foodRows, params: IM.foodParams, isLow } : null,
+    backup: imBackupStatus, loadedAt: Math.min(IM_LAST_SALES_LOAD, IM_LAST_FOOD_LOAD)
+  }),
+  load: async () => {
+    if (IM_LOAD_PROMISE) await IM_LOAD_PROMISE; // 總覽正在整批讀，等它就好
+    await Promise.all([
+      imLoadSalesFast(false, (window.allSnakes || []).map(s => ({ ...s, _id: s._docId || s.id }))),
+      imLoadFoodFast(false),
+      readBackupStatus({ sdk: inventorySDK, db: db2 }).then(status => { imBackupStatus = status; })
+    ]);
+  },
+  openKind: key => {
+    const go = page => window.mobileAdminGo(page);
+    if (['awaiting_payment', 'awaiting_delivery', 'fund_due'].includes(key)) { imSetSalesFilter({ stage: key }); go('im-sales'); }
+    else if (key === 'auction_today') { imSetField('auction-schedule-search', ''); imSetField('auction-schedule-filter', 'soon'); go('auction-schedule'); }
+    else if (key === 'auction_over') window.mobileFilterSnakes('auction');
+    else if (key === 'food') go('im-food');
+    else if (key === 'backup') go('im-seed');
+    else if (key === 'eggs' && document.getElementById('page-im-dashboard').classList.contains('active')) go('im-kpi');
+    else { todayList.focus(key); go('im-dashboard'); }
+  },
+  openRow: (key, row, line) => {
+    if (['awaiting_payment', 'awaiting_delivery', 'fund_due'].includes(key)) imOpenSaleCase(row.id, line);
+    else if (key === 'isolation') imOpenForm(row.kind, row.id);
+    else if (key === 'eggs') { if (row.state === 'waiting') imOpenKPIEdit(row.id); else hatchOpenForDam(row.id); }
+    else if (key === 'auction_over') openStatusModal(row.id, row.title, row.status);
+    else if (key === 'auction_today') { imSetField('auction-schedule-filter', 'all'); imSetField('auction-schedule-search', row.code || row.title); window.mobileAdminGo('auction-schedule'); }
+    else window.mobileAdminGo(key === 'food' ? 'im-food' : 'im-seed');
+  }
+});
+window.imTodayRefresh = todayList.refresh;
+window.imTodayBackup = status => { imBackupStatus = status; todayList.refresh(); }; // 備份頁讀到或存好備份時間
+todayList.refresh();
+
 // Sales workspace: viewing a case never writes to its record.
 window.imFilterSalesStage = key => {
   if (key !== 'all' && !SALES_STAGES.some(stage=>stage.key===key)) return;
@@ -5983,6 +6902,7 @@ window.imOpenSaleCase = async (id, trigger = null) => {
     <div class="sales-case-edit"><button class="sales-next-btn" onclick="imSaleCaseAction('edit',${arg})">編輯交易資料</button></div>
     <details class="sales-case-tools"><summary>其他工具與案件管理</summary><div class="sales-case-tool-grid">
       ${r.archived?'':`<button class="action-btn" onclick="imSaleCaseAction('site',${arg})">${imSiteStatusInfo(r).label}</button>`}
+      ${site?._id?`<button class="action-btn" onclick="imSaleCaseShare(${arg})">🔗 複製官網連結</button>`:''}
       <button class="action-btn" onclick="imSaleCaseAction('label',${arg})">生成標籤圖</button><button class="action-btn" onclick="imSaleCaseAction('certificate',${arg})">購買證明</button>
       ${r.archived?`<button class="action-btn" onclick="imSaleCaseAction('restore',${arg})">還原案件</button>`:''}
       <button class="action-btn danger" onclick="imSaleCaseAction('delete',${arg})">永久刪除案件</button>
@@ -5991,6 +6911,7 @@ window.imOpenSaleCase = async (id, trigger = null) => {
   document.getElementById('im-sale-case-overlay').hidden = false;
   document.getElementById('im-sale-case-close').focus();
 };
+window.imSaleCaseShare = id => copySnakeLink(imSiteProjectionBySaleId(id)); // 視窗不關，複製完可以繼續看
 window.imSaleCaseAction = async (action, id) => {
   if (!IM.sales.some(row=>row._id===id)) return;
   imCloseSaleCase(false);

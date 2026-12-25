@@ -1,15 +1,24 @@
 // Compare the controls the user actually saw, rather than trusting a cached row.
+export const WEBSITE_STATE_FIELDS = ['status', 'publicStatus', 'publicVisible', 'price', 'specialPrice',
+  'auctionUrl', 'auctionEnd', 'auctionDescription', 'imSaleId'];
+export const WEBSITE_STATE_CONFLICT = 'website-state-conflict';
+
 export function websiteStateToken(snake) {
   if (!snake) return null;
-  return JSON.stringify(['status', 'publicStatus', 'publicVisible', 'price', 'specialPrice',
-    'auctionUrl', 'auctionEnd', 'auctionDescription', 'imSaleId'].map(key => snake[key] ?? null));
+  return JSON.stringify(WEBSITE_STATE_FIELDS.map(key => snake[key] ?? null));
 }
 
 export function assertWebsiteState(snake, expectedState) {
   if (expectedState !== undefined && websiteStateToken(snake) !== expectedState) {
-    throw new Error('官網狀態或價格已由其他操作更新，未覆寫；請重新開啟表單確認');
+    const error = new Error('官網狀態或價格已由其他操作更新，未覆寫；請重新開啟表單確認');
+    error.code = WEBSITE_STATE_CONFLICT;
+    throw error;
   }
 }
+
+// T-0076：表單可以用這個認出「別處剛改過」，改成合併後重存，而不是只跳錯誤。
+export const isWebsiteStateConflict = error =>
+  error?.code === WEBSITE_STATE_CONFLICT || /已由其他操作更新，未覆寫/.test(String(error?.message || ''));
 
 // Passive identity/image sync must never restore availability from a stale tab.
 // The transaction also retries against a concurrent sale on real Firestore.

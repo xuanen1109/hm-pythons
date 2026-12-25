@@ -956,15 +956,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .mobile-snake-filters button.active{background:#4a2014;color:#f7e8d4;border-color:#4a2014;box-shadow:0 3px 9px rgba(59,26,16,.14)}
 
   /* Page headers + toolbars */
-  #page-list > div:first-child{gap:10px!important}
-  #page-list > div:first-child > div:first-child{width:100%}
-  #page-list > div:first-child > div:last-child{
+  #page-list > div:first-of-type{gap:10px!important}
+  #page-list > div:first-of-type > div:first-child{width:100%}
+  #page-list > div:first-of-type > div:last-child{
     width:100%;
     display:grid!important;
     grid-template-columns:repeat(2,minmax(0,1fr));
     gap:8px!important;
   }
-  #page-list > div:first-child > div:last-child .submit-btn{width:100%!important;min-height:44px;padding:8px 7px!important;font-size:11px;white-space:normal!important;line-height:1.35}
+  #page-list > div:first-of-type > div:last-child .submit-btn{width:100%!important;min-height:44px;padding:8px 7px!important;font-size:11px;white-space:normal!important;line-height:1.35}
 
   #page-im-data-center > div:first-child > div:last-child{
     width:100%;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;
@@ -1106,7 +1106,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 }
 
 @media (max-width:390px){
-  #page-list > div:first-child > div:last-child{grid-template-columns:1fr 1fr}
+  #page-list > div:first-of-type > div:last-child{grid-template-columns:1fr 1fr}
   .mobile-bottom-nav button{font-size:8.5px}
   .mobile-bottom-nav .mb-icon{font-size:18px}
   .im-table td::before{min-width:64px;flex-basis:64px}
@@ -1244,7 +1244,7 @@ body:has(#admin-environment-banner) .navbar { top:var(--admin-preview-offset,44p
 .sales-case-facts dd { color:var(--brown);font-size:13px;margin:0;line-height:1.6;overflow-wrap:anywhere; }
 .sales-case-edit { padding:20px 0; }
 .sales-case-tools { border-top:1px solid #e7dfd4;padding:16px 0; }
-.sales-case-tool-grid { display:flex;gap:8px;flex-wrap:wrap;margin-top:14px; }
+.sales-case-tool-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:14px; }
 .sale-form-section { margin:16px 0;border:1px solid #e7dfd4;border-radius:9px;padding:14px; }
 .sale-form-section h3 { font-size:13px;color:var(--brown);margin:0 0 14px; }
 .sale-form-section[open]>.im-form-grid { margin-top:14px; }
@@ -1261,3 +1261,243 @@ body:has(#admin-environment-banner) .navbar { top:var(--admin-preview-offset,44p
   .sales-case-facts { column-gap:14px; }
   .sale-form-section { padding:12px; }
 }
+
+/* T-0074 手感：視窗淡入淡出、按鈕按下有回饋、切頁不左右跳。
+   系統開「減少動態」時，上面 prefers-reduced-motion 那條會把時間縮到 0；
+   不支援 @starting-style 的舊瀏覽器照舊直接出現、直接消失。 */
+html{scrollbar-gutter:stable}
+.modal-overlay,.im-modal-overlay{transition:opacity .16s ease,display .16s allow-discrete}
+.modal-overlay:not(.show):not([style*="display"]),.im-modal-overlay:not(.show):not([style*="display"]){opacity:0;pointer-events:none}
+.modal-overlay .modal,.im-modal-overlay .im-modal{transition:transform .18s ease}
+.modal-overlay:not(.show) .modal,.im-modal-overlay:not(.show) .im-modal{transform:translateY(10px) scale(.985)}
+@starting-style{
+  .modal-overlay.show,.im-modal-overlay.show{opacity:0}
+  .modal-overlay.show .modal,.im-modal-overlay.show .im-modal{transform:translateY(10px) scale(.985)}
+}
+#home-crop-overlay .modal{transform:none!important;transition:none}
+.toast{animation:uiToastIn .2s ease-out}
+@keyframes uiToastIn{from{opacity:0}to{opacity:1}}
+.action-btn,.btn-small,.modal-option,.modal-save,.im-btn,.im-btn-cancel{transition:background .15s ease,border-color .15s ease,color .15s ease,box-shadow .15s ease,transform .1s ease}
+.action-btn:active,.btn-small:active,.modal-save:active,.im-btn:active,.im-btn-cancel:active{transform:scale(.97)}
+.submit-btn:active,.modal-option:active{transform:scale(.985)}
+
+/* T-0074 後台自己的確認視窗（ui-dialog.mjs，取代瀏覽器的 confirm／alert） */
+/* 後台的 * { margin:0 } 會把 <dialog> 原本的置中拿掉，這裡補回來 */
+.ui-dialog{margin:auto;max-height:calc(100vh - 32px);overflow:auto;border:none;border-radius:14px;padding:22px 22px 16px;width:min(420px,92vw);box-shadow:0 24px 70px rgba(36,17,10,.28);color:var(--brown);font-family:'Noto Sans TC',sans-serif}
+.ui-dialog::backdrop{background:rgba(30,18,12,.48);backdrop-filter:blur(3px)}
+.ui-dialog-msg{margin:0 0 18px;font-size:14px;line-height:1.7;white-space:pre-line;overflow-wrap:anywhere;max-height:60vh;overflow:auto}
+.ui-dialog-btns{display:flex;justify-content:flex-end;gap:10px}
+.ui-dialog-btns button{min-height:40px;padding:0 18px;border-radius:9px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s ease,transform .1s ease}
+.ui-dialog-cancel{background:#fff;border:1px solid rgba(181,115,58,.3);color:var(--brown)}
+.ui-dialog-cancel:hover{background:#faf5ee}
+.ui-dialog-ok{background:var(--brown);border:1px solid var(--brown);color:var(--copper-pale)}
+.ui-dialog-ok:hover{background:#6B3020}
+.ui-dialog.danger .ui-dialog-ok{background:var(--red);border-color:var(--red);color:#fff}
+.ui-dialog-btns button:active{transform:scale(.97)}
+.ui-dialog-btns button:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+.ui-dialog[open]{animation:uiDialogIn .16s ease-out}
+.ui-dialog[open]::backdrop{animation:uiFadeIn .16s ease-out}
+@keyframes uiDialogIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes uiFadeIn{from{opacity:0}to{opacity:1}}
+
+/* T-0075 照片格：設主圖、浮水印開關、放大預覽 */
+.im-photo-tag,.im-photo-wm{position:absolute;border:none;cursor:pointer;font-family:inherit;font-size:10px;line-height:1;padding:3px 6px;transition:background .15s ease,transform .1s ease}
+.im-photo-tag{top:0;left:0;background:rgba(255,255,255,.9);color:var(--brown);border-bottom-right-radius:6px}
+.im-photo-wm{left:0;right:0;bottom:0;background:rgba(30,18,12,.62);color:#fff;text-align:center;padding:4px 0}
+.im-photo-wm.on{background:rgba(181,115,58,.92)}
+.im-photo-tag:active,.im-photo-wm:active{transform:scale(.97)}
+.ui-dialog-photo{width:min(760px,94vw)}
+.ui-dialog-photo img{display:block;width:100%;max-height:68vh;object-fit:contain;border-radius:8px;background:#f3efe8;margin:0 0 12px}
+.ui-dialog-photo .ui-dialog-msg{margin-bottom:12px;font-size:13px}
+/* T-0075：照片標籤圖視窗（換色條、logo、字的顏色） */
+.im-label-editor [hidden]{display:none!important}
+.im-label-editor img,.im-label-editor canvas{display:block;width:min(100%,60vh);height:auto;max-height:none;aspect-ratio:1/1;object-fit:contain;margin:0 auto 12px;border-radius:8px;background:#f3efe8}
+.im-label-editor canvas{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.im-label-editor canvas.is-dragging{cursor:grabbing}
+.im-label-editor canvas.is-picking{cursor:crosshair}
+.im-le-zoom{flex:1 1 110px;min-width:90px;max-width:220px;accent-color:var(--brown)}
+.im-le-opts{display:grid;gap:8px;margin:0 0 14px}
+.im-le-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--brown)}
+.im-le-k{min-width:42px;font-weight:700}
+.im-le-row button{min-height:32px;padding:0 12px;border-radius:8px;border:1px solid rgba(181,115,58,.3);background:#fff;color:var(--brown);font-family:inherit;font-size:13px;cursor:pointer;transition:background .15s ease,transform .1s ease}
+.im-le-row button[aria-pressed="true"]{background:var(--brown);border-color:var(--brown);color:var(--copper-pale)}
+.im-le-row button:active{transform:scale(.97)}
+.im-le-swatch{display:inline-block;width:22px;height:22px;border-radius:5px;border:1px solid rgba(0,0,0,.15)}
+.im-le-row small{color:var(--muted);font-size:12px}
+.ui-dialog-btns button:disabled{opacity:.5;cursor:default;transform:none}
+
+/* T-0076：存檔合併時的選擇視窗 */
+.ui-dialog-notes{margin:-8px 0 14px;padding:10px 12px 10px 28px;background:#faf5ee;border-radius:9px;font-size:13px;line-height:1.7;color:var(--brown)}
+.ui-dialog-choice{margin:0 0 12px;padding:10px 12px;border:1px solid rgba(181,115,58,.25);border-radius:10px}
+.ui-dialog-choice legend{padding:0 4px;font-size:13px;font-weight:700;color:var(--brown)}
+.ui-dialog-choice label{display:flex;align-items:flex-start;gap:8px;min-height:36px;padding:6px 2px;font-size:13px;line-height:1.5;cursor:pointer;overflow-wrap:anywhere}
+.ui-dialog-choice input{margin-top:3px;accent-color:var(--brown);flex:none}
+/* T-0076：手機上提示改在畫面上方，不再蓋住下面的「儲存」按鈕 */
+@media (max-width:768px){
+  .toast{top:calc(10px + env(safe-area-inset-top));bottom:auto}
+}
+.toast{cursor:pointer}
+/* T-0076：手機上資料中心、公蛇、母蛇改成兩欄小卡：沒填的欄位收起來，名稱和基因佔整行 */
+@media (max-width:768px){
+  .im-table td.im-cell-empty{display:none!important}
+  #im-data-center-table tbody tr,
+  #im-table-males tbody tr,
+  #im-table-females tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row dense;column-gap:14px}
+  #im-data-center-table td:not([data-label="操作"]),
+  #im-table-males td:not([data-label="操作"]),
+  #im-table-females td:not([data-label="操作"]){display:block;min-width:0}
+  #im-data-center-table td:not([data-label="操作"])::before,
+  #im-table-males td:not([data-label="操作"])::before,
+  #im-table-females td:not([data-label="操作"])::before{display:block;min-width:0;flex:none;padding:0 0 2px}
+  #im-data-center-table td[data-label="中文名稱"],
+  #im-data-center-table td[data-label="基因／品系"],
+  #im-table-males td:first-child,
+  #im-table-females td:first-child,
+  #im-data-center-table td[data-label="操作"],
+  #im-table-males td[data-label="操作"],
+  #im-table-females td[data-label="操作"],
+  #im-data-center-table td[colspan],
+  #im-table-males td[colspan],
+  #im-table-females td[colspan]{grid-column:1/-1}
+}
+/* T-0076：資料中心——數字卡片可以點來篩選、點整列打開主資料、電腦上「操作」欄固定在右邊不用橫向捲 */
+.im-dc-kpi{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease}
+.im-dc-kpi:hover{border-color:rgba(181,115,58,.45)}
+.im-dc-kpi[aria-pressed="true"]{border-color:var(--brown);box-shadow:inset 0 0 0 1px var(--brown)}
+.im-dc-kpi:focus-visible{outline:2px solid var(--copper);outline-offset:2px}
+.im-dc-showing{white-space:nowrap}
+.im-dc-clear{margin-left:8px;padding:2px 10px;border:1px solid rgba(181,115,58,.35);border-radius:999px;background:#fff;color:var(--brown);font:inherit;font-size:11px;cursor:pointer}
+#im-data-center-table tr.im-dc-row{cursor:pointer}
+@media (hover:hover){#im-data-center-table tr.im-dc-row:hover td{background:#fffaf3}}
+@media (min-width:769px){
+  #im-data-center-table th:last-child,
+  #im-data-center-table td:last-child{position:sticky;right:0;z-index:1;background:#fff;box-shadow:-10px 0 12px -10px rgba(59,26,16,.22)}
+  #im-data-center-table th:last-child{background:var(--cream)}
+}
+@media (max-width:768px){
+  #im-data-center-kpi{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+  #im-data-center-kpi .im-kpi{padding:9px 10px}
+  #im-data-center-kpi .im-kpi-value{font-size:18px!important;margin:2px 0 0}
+}
+/* T-0076：ScaleSwap 刊登包——全部照片小圖、一鍵存下 */
+.ss-photo-strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.ss-photo-strip a{flex:none;display:block;width:84px;height:84px;border-radius:6px;overflow:hidden;border:1px solid rgba(181,115,58,.18);background:#f6f1ea}
+.ss-photo-strip img{width:100%;height:100%;object-fit:cover;display:block}
+.ss-save-photos{min-height:40px;padding:8px 14px;border:none;border-radius:6px;background:var(--brown);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ss-save-photos:disabled{opacity:.7;cursor:wait}
+.ss-copy-cover{min-height:40px;padding:8px 12px;border:1px solid rgba(181,115,58,.35);border-radius:6px;background:#fff;color:var(--brown);font:inherit;font-size:12px;cursor:pointer}
+/* T-0077：手機上篩選下拉選單兩個一排（銷售、交配、公、母），第一筆不用滑很遠；搜尋框還是整行 */
+@media (max-width:768px){
+  #page-im-sales > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select,
+  #page-im-males > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select,
+  #page-im-females > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select,
+  #page-im-breeding > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select{
+    flex:1 1 calc(50% - 4px);width:calc(50% - 4px)!important;min-width:0!important
+  }
+  #page-im-sales > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-input{flex:1 1 100%;width:100%!important;min-width:0!important}
+  /* 交配紀錄手機卡片：拿掉序號和單獨一行的「×」，所有人／日期、公蛇／母蛇各一排 */
+  #im-table-breeding tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+  #im-table-breeding td:not([data-label="操作"]){display:block;min-width:0}
+  #im-table-breeding td:not([data-label="操作"])::before{display:block;min-width:0;padding:0 0 2px}
+  #im-table-breeding td.im-breed-index,
+  #im-table-breeding td.im-breed-x{display:none!important}
+  #im-table-breeding td[data-label="備注"],
+  #im-table-breeding td[data-label="操作"],
+  #im-table-breeding td[colspan]{grid-column:1/-1}
+}
+/* T-0077：出蛋登記存好後，到清單看這一胎的按鈕 */
+.hatch-clutch-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hatch-clutch-links .action-btn{min-height:40px}
+/* T-0077：出蛋登記依交配紀錄帶入公蛇的提示（寫在母蛇下面），帶入時公蛇選單亮一下 */
+.hatch-sire-hint{margin-top:6px;padding:7px 10px;border-radius:6px;background:#faf5ee;font-size:12px;line-height:1.6;color:var(--brown)}
+.hatch-sire-hint[data-tone="ok"]{background:rgba(42,107,58,.08);color:#2a6b3a}
+.hatch-sire-hint[data-tone="warn"]{background:rgba(181,115,58,.12);color:#7a4a18}
+#hatch-sire.hatch-filled{box-shadow:0 0 0 3px rgba(42,107,58,.28);transition:box-shadow .3s ease}
+/* T-0078：備份與還原 */
+.backup-title{font-size:15px;font-weight:700;color:var(--brown);margin-bottom:6px}
+.backup-last{font-size:13px;line-height:1.7;margin-bottom:12px;color:var(--text)}
+.backup-last[data-due="1"]{padding:9px 12px;border-radius:6px;background:rgba(181,115,58,.12);color:#7a4a18}
+.backup-note{font-size:12px;line-height:1.75;color:var(--muted);margin:10px 0}
+ol.backup-note{padding-left:20px}
+.backup-block{margin-top:24px;padding-top:20px;border-top:1px solid rgba(181,115,58,.15)}
+#im-seed-status{margin:12px 0;padding:10px 12px;border-radius:6px;background:#faf5ee;font-size:13px;line-height:1.7}
+.restore-tools{display:flex;gap:8px;margin:10px 0}
+.restore-list{max-height:min(420px,60vh);overflow:auto;margin-bottom:12px;border:1px solid rgba(181,115,58,.18);border-radius:6px;font-size:13px}
+.restore-head{position:sticky;top:0;padding:7px 12px;background:var(--cream);font-size:12px;font-weight:700;color:var(--brown)}
+.restore-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-top:1px solid rgba(181,115,58,.1);cursor:pointer}
+.restore-row input{flex:none;width:18px;height:18px;margin-top:1px}
+.restore-row span{min-width:0}
+.restore-row b{display:block;font-weight:500;color:var(--brown);overflow-wrap:anywhere}
+.restore-row small{display:block;margin-top:2px;font-size:11px;color:var(--muted)}
+.restore-row small.warn{color:#a33a1a}
+.restore-all{margin-top:20px;font-size:13px}
+.restore-all summary{padding:8px 0;cursor:pointer;color:var(--muted)}
+.restore-confirm{display:block;margin:14px 0;font-size:13px}
+/* T-0078：母蛇 KPI——手機上數字排成一排，不用左右滑；每次產蛋一行，寫預計孵化或孵出幾隻 */
+#im-kpi-panels > div{gap:10px}
+.kpi-dam{padding:14px 16px;border:1px solid rgba(181,115,58,.14);border-radius:8px;background:#fff;box-shadow:0 1px 5px rgba(59,26,16,.03)}
+.kpi-dam-top{display:grid;grid-template-columns:minmax(200px,1.5fr) repeat(4,minmax(70px,.55fr)) minmax(115px,.65fr);gap:16px;align-items:center}
+.kpi-dam-name{min-width:0}
+.kpi-dam-name b{display:block;font-size:14px;color:var(--brown);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi-dam-name small{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.kpi-num small{display:block;font-size:11px;color:var(--muted)}
+.kpi-num b{font-size:21px;font-weight:700;color:var(--brown)}
+.kpi-score{text-align:right}
+.kpi-dam-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(181,115,58,.1)}
+.kpi-dam-foot .action-btn{flex:none;padding:8px 14px}
+.kpi-clutches{min-width:0;font-size:12px;line-height:1.8;color:var(--muted)}
+.kpi-clutch b{font-weight:500;color:var(--brown)}
+.kpi-clutch span{margin-left:8px}
+.kpi-clutch[data-state="hatched"] span{color:#2a6b3a}
+.kpi-clutch[data-state="due"] span,.kpi-clutch[data-state="late"] span{color:#a3541a;font-weight:700}
+.kpi-rec{display:grid;grid-template-columns:minmax(0,1fr) 90px 90px auto;gap:8px;align-items:end;margin-bottom:12px}
+.kpi-rec .action-btn{height:42px}
+.kpi-rec-new{grid-template-columns:minmax(0,1fr) 90px 90px;margin-bottom:0}
+.kpi-rec-hatch{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.kpi-rec-hatch button,.hatch-egg-head button{padding:0;border:0;background:none;color:#7a4a18;font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
+.kpi-new{margin-top:10px;padding-top:14px;border-top:1px solid rgba(181,115,58,.12)}
+/* T-0078：出蛋登記——這胎是哪一次產的蛋 */
+.hatch-egg-box{margin-top:12px}
+.hatch-egg-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.hatch-egg-box input{margin-top:8px}
+.hatch-egg-note{margin-top:6px;font-size:12px;line-height:1.6;color:var(--muted)}
+.hatch-egg-note[data-tone]:not([data-tone=""]){padding:7px 10px;border-radius:6px}
+.hatch-egg-note[data-tone="ok"]{background:rgba(42,107,58,.08);color:#2a6b3a}
+.hatch-egg-note[data-tone="warn"]{background:rgba(181,115,58,.12);color:#7a4a18}
+@media (max-width:768px){
+  .kpi-dam{padding:13px 14px}
+  .kpi-dam-top{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
+  .kpi-dam-name{grid-column:1/-1}
+  .kpi-dam-name b{white-space:normal;overflow-wrap:anywhere}
+  .kpi-num b{font-size:18px}
+  .kpi-score{grid-column:1/-1;text-align:left}
+  .kpi-dam-foot{flex-direction:column;align-items:stretch}
+  .kpi-dam-foot .action-btn{min-height:42px}
+  .kpi-rec{grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+  .kpi-rec-new{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi-rec > :first-child{grid-column:1/-1}
+  #page-im-kpi #kpi-q{width:100%!important}
+  #page-im-kpi > div[style*="flex-wrap:wrap"] > .form-select{flex:1 1 calc(50% - 4px);width:calc(50% - 4px)!important;min-width:0!important}
+}
+/* T-0078：今天要處理（首頁摘要、總覽清單） */
+.today-strip,.today-full{margin-bottom:20px;padding:13px 15px;background:#fff;border:1px solid rgba(181,115,58,.22);border-radius:8px}
+.today-strip:empty{display:none}
+.today-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.today-head b{font-size:15px;color:var(--brown)}
+.today-head span{font-size:13px;color:var(--muted)}
+.today-link{padding:6px 0;border:0;background:none;color:#7a4a18;font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.today-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.today-chip{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:7px 12px;border:1px solid rgba(181,115,58,.3);border-radius:6px;background:#fffaf4;color:var(--brown);font:inherit;font-size:14px;cursor:pointer}
+.today-chip b{font-size:16px;color:#a3541a}
+.today-note{margin:8px 0 0;font-size:12px;line-height:1.7;color:var(--muted)}
+.today-note .today-link{margin-left:8px}
+.today-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:18px 26px;margin-top:12px;align-items:start}
+.today-group-head{display:flex;align-items:baseline;gap:10px;padding-bottom:6px;border-bottom:1px solid rgba(181,115,58,.18)}
+.today-group-head h3{margin:0;font-size:14px;font-weight:700;color:var(--brown)}
+.today-group-head span{font-size:13px;color:#a3541a;font-weight:700}
+.today-group-head .today-link{margin-left:auto;padding:0;font-size:12px}
+.today-row{display:block;width:100%;padding:10px 0;border:0;border-bottom:1px solid rgba(181,115,58,.1);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.today-row[hidden]{display:none}
+.today-row b{display:block;font-size:14px;line-height:1.5;color:var(--brown);overflow-wrap:anywhere}
+.today-row span{display:block;margin-top:2px;font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+@media (hover:hover){.today-chip:hover{border-color:var(--copper)}.today-row:hover b{text-decoration:underline;text-underline-offset:3px}}
