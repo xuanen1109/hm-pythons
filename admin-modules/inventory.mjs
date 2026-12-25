@@ -1509,6 +1509,7 @@ async function imPropagateFoodSharedFields(masterRow, oldKey='') {
 // ── FOOD RENDER ──────────────────────────────────
 window.imRenderFood = async () => {
   await imLoadFoodFast(false);
+  window.imTodayRefresh?.(); // 改庫存、用量後會重畫這頁；「今天要處理」的鼠量跟著更新（T-0078）
   await imSyncFoodCatalogFromMaster();
   const owners = ['宣恩','有剛','Neil'];
   let html = '';
@@ -5575,6 +5576,7 @@ window.imSaveKPIData = async (femaleId) => {
     imCloseModal();
     imRenderKPI();
     hatchEggRefresh();
+    window.imTodayRefresh?.();
   } catch(e) {
     window.showToast('❌ 儲存失敗：'+e.message);
     if (btn) { btn.disabled = false; btn.textContent = '儲存'; }

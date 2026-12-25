@@ -108,6 +108,9 @@ test('接線：讀完資料會更新清單，總覽和首頁都有位置', () =>
   for (const loader of ['imLoadAll', 'imLoadSalesFast', 'imLoadBreedersFast', 'imLoadBreedingFast', 'imLoadFoodFast'])
     assert.match(inventory.match(new RegExp(`async function ${loader}\\([\\s\\S]*?\\n}\\n`))[0], /window\.imTodayRefresh\?\.\(\);\n}\n$/, loader);
   assert.match(read('admin-modules/catalog.mjs'), /function renderSnakes\(\) \{\n  window\.imTodayRefresh\?\.\(\);/);
+  // 這兩個地方改完直接換掉手上的資料、不重讀，要自己更新清單
+  assert.match(inventory, /window\.imRenderFood = async \(\) => \{\n  await imLoadFoodFast\(false\);\n  window\.imTodayRefresh\?\.\(\);/);
+  assert.match(inventory, /imRenderKPI\(\);\n    hatchEggRefresh\(\);\n    window\.imTodayRefresh\?\.\(\);/);
   assert.match(html, /id="page-list">\s*<section class="today-strip" id="today-strip"/);
   assert.match(html, /id="im-dash-today"/);
   assert.equal(new Set(TODO_KINDS.map(kind => kind.key)).size, TODO_KINDS.length);
