@@ -21,6 +21,9 @@
 <link rel="modulepreload" href="admin-modules/sale-pricing.mjs">
 <link rel="modulepreload" href="admin-modules/website-projection.mjs">
 <link rel="modulepreload" href="admin-modules/ui-dialog.mjs">
+<link rel="modulepreload" href="admin-modules/save-conflict.mjs">
+<link rel="modulepreload" href="admin-modules/print-window.mjs">
+<link rel="modulepreload" href="admin-modules/table-labels.mjs">
 <link rel="modulepreload" href="admin-modules/photo-label.mjs">
 <link rel="modulepreload" href="admin-modules/admin-workspace.mjs">
 <link rel="modulepreload" href="admin-modules/backup-ui.mjs">
@@ -756,10 +759,12 @@
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px">
           <div>
             <div class="page-title">🗄️ 蛇隻資料中心</div>
-            <div class="page-sub">相容模式：直接讀取現有 Firestore 資料，不新增 collection、不需要修改權限。</div>
+            <div class="page-sub">每一隻蛇的主資料都在這裡。點一列就能打開編輯；點上面的數字可以直接篩選。</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="submit-btn" style="width:auto;padding:9px 16px" onclick="imLoadDataCenterPage(true)">↻ 重新整理</button>
+            <button class="submit-btn" style="width:auto;padding:9px 16px" onclick="imOpenForm('females')">＋ 新增母蛇</button>
+            <button class="submit-btn" style="width:auto;padding:9px 16px" onclick="imOpenForm('males')">＋ 新增公蛇</button>
+            <button class="action-btn" style="padding:9px 14px" onclick="imLoadDataCenterPage(true)">↻ 重新整理</button>
             <button class="action-btn" style="padding:9px 14px" onclick="imSetDataCenterArchiveMode(false)" id="im-dc-active-btn">現役個體</button>
             <button class="action-btn" style="padding:9px 14px" onclick="imSetDataCenterArchiveMode(true)" id="im-dc-archive-btn">🗃️ 封存庫</button>
             <button class="action-btn" style="padding:9px 14px;color:#7a4a18;border-color:rgba(181,115,58,.35)" onclick="imArchiveHistoricalSold()">📦 整理歷史已售出</button>
@@ -772,7 +777,7 @@
 
         <div style="background:white;border:1px solid rgba(181,115,58,.12);border-radius:8px;padding:12px 14px;margin-bottom:12px">
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input class="form-input" id="im-dc-q" style="min-width:280px;flex:1;padding:8px 10px" placeholder="搜尋編號、基因、來源、所有人…" oninput="imRenderDataCenter()">
+            <input class="form-input" id="im-dc-q" type="search" enterkeyhint="search" autocomplete="off" style="min-width:280px;flex:1;padding:8px 10px" placeholder="搜尋編號、名字、基因、來源、所有人…" oninput="imRenderDataCenter()">
             <select class="form-select" id="im-dc-sex" style="width:120px;padding:8px 10px" onchange="imRenderDataCenter()">
               <option value="">全部性別</option><option value="M">♂ 公</option><option value="F">♀ 母</option><option value="U">未知</option>
             </select>

@@ -2,8 +2,10 @@ import * as reliabilitySDK from './firebase-bridge.mjs';
 import { IS_PREVIEW } from './environment.mjs';
 import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings, saveQuickPrice, restoreOriginalPrices } from './reliability.mjs';
 import { readSaleQuote, saveCatalogSale, saleMoney, effectiveSalePrice } from './sale-pricing.mjs';
-import { websiteStateToken } from './website-projection.mjs';
-import { askConfirm } from './ui-dialog.mjs';
+import { websiteStateToken, isWebsiteStateConflict } from './website-projection.mjs';
+import { planEditConflict, resolveEditConflict, describeStateChanges, websiteStateChanges, parseWebsiteStateToken, formatStateValue } from './save-conflict.mjs';
+import { askConfirm, showAlert, askChoices } from './ui-dialog.mjs';
+import { withPrintBar } from './print-window.mjs';
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, orderBy, runTransaction, serverTimestamp } from "./firebase-bridge.mjs";
@@ -993,7 +995,7 @@ window.printSelectedLabels = () => {
     return;
   }
   w.document.open();
-  w.document.write(`<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><title>60×40 mm 個體貼紙</title><style>
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-TW"><head><meta charset="utf-8"><title>60×40 mm 個體貼紙</title><style>
     @page { size: 60mm 40mm; margin: 0; }
     * { box-sizing: border-box; }
     html, body { margin:0; padding:0; font-family: Arial, "Noto Sans TC", sans-serif; color:#111; background:#fff; }
@@ -1005,7 +1007,7 @@ window.printSelectedLabels = () => {
     .meta strong { font-size:12pt; white-space:nowrap; }
     @media screen { body { background:#ddd; } .label { margin:8px auto; background:white; box-shadow:0 1px 6px rgba(0,0,0,.18); } }
     @media print { body { background:white; } }
-  </style></head><body>${labels}<script>window.onload=async()=>{if(document.fonts)await document.fonts.ready;document.querySelectorAll('.zh').forEach(el=>{let size=14;while((el.scrollHeight>el.clientHeight||el.scrollWidth>el.clientWidth)&&size>3){size-=0.25;el.style.fontSize=size+'pt';}});setTimeout(()=>window.print(),150)}<\/script></body></html>`);
+  </style></head><body>${labels}<script>window.onload=async()=>{if(document.fonts)await document.fonts.ready;document.querySelectorAll('.zh').forEach(el=>{let size=14;while((el.scrollHeight>el.clientHeight||el.scrollWidth>el.clientWidth)&&size>3){size-=0.25;el.style.fontSize=size+'pt';}});setTimeout(()=>window.print(),150)}<\/script></body></html>`));
   w.document.close();
 };
 
@@ -1732,17 +1734,53 @@ window.confirmRestorePrices = async () => {
   }
 };
 
+// T-0076：存檔撞到「別處剛改過」時，直接從資料庫拿這隻最新的資料。
+async function readLatestSnake(id) {
+  try {
+    const snap = await getDoc(doc(db, 'snakes', id));
+    if (snap.exists()) return { id, ...snap.data() };
+  } catch (error) { console.warn('[snakes] latest read failed', error); }
+  return allSnakes.find(s => String(s.id) === String(id)) || null;
+}
+
 let statusSaving = false;
 window.saveStatus = async () => {
   if (!editingId || !newStatus || statusSaving) return;
   statusSaving = true;
   try {
-    const result = await window.saveCatalogChange(editingId, { status: newStatus, publicStatus: newStatus, publicVisible: newStatus !== 'ready' }, statusExpectedState);
-    if (!result) return;
-    closeModal();
-    showToast(result.soldPrice !== null ? '✅ 已售出，成交價已保存' : '✅ 狀態已更新，畫面已同步');
-    if (typeof window.imLoadSalesFast === 'function') await window.imLoadSalesFast(true);
-    loadSnakes(true).catch(e=>console.warn('[snakes] status reconcile failed',e));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const result = await window.saveCatalogChange(editingId, { status: newStatus, publicStatus: newStatus, publicVisible: newStatus !== 'ready' }, statusExpectedState);
+        if (!result) return;
+        closeModal();
+        showToast(result.soldPrice !== null ? '✅ 已售出，成交價已保存' : '✅ 狀態已更新，畫面已同步');
+        if (typeof window.imLoadSalesFast === 'function') await window.imLoadSalesFast(true);
+        loadSnakes(true).catch(e=>console.warn('[snakes] status reconcile failed',e));
+        return;
+      } catch (e) {
+        if (!isWebsiteStateConflict(e)) throw e;
+        // 這裡只改狀態：別處改的是價格或競標資料就直接重存；別處也改了狀態才問。
+        const latest = await readLatestSnake(editingId);
+        if (!latest) throw new Error('找不到這隻最新的資料，請重新整理');
+        const wanted = formatStateValue('status', newStatus);
+        if ((latest.status || 'sale') === newStatus) {
+          closeModal();
+          showToast(`✅ 這隻已經是「${wanted}」了`);
+          loadSnakes(true).catch(err=>console.warn('[snakes] status reconcile failed',err));
+          return;
+        }
+        const opened = parseWebsiteStateToken(statusExpectedState);
+        if (!opened || (opened.status || 'sale') !== (latest.status || 'sale')) {
+          const now = formatStateValue('status', latest.status || 'sale');
+          if (!await askConfirm(`這隻剛在別處被改成「${now}」。\n還是要改成「${wanted}」嗎？`, { ok: `改成「${wanted}」`, cancel: '先不要' })) {
+            closeModal();
+            return;
+          }
+        }
+        statusExpectedState = websiteStateToken(latest);
+      }
+    }
+    throw new Error('這隻一直在別處被改，請稍後再試一次');
   } catch (e) { showToast('❌ 儲存失敗：' + e.message); }
   finally { statusSaving = false; }
 };
@@ -1793,6 +1831,8 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
 
   let editingSnakeId = null;
   let editExpectedState;
+  let editFormOpened = null;   // T-0076：表單剛打開時狀態／價格／競標欄的值，用來分辨「你改的」和「別處改的」
+  let editSaving = false;
   let editingSnakeManaged = false;
   let editingSnakeSaleId = '';
   let editingSnakeCode = '';
@@ -1953,8 +1993,54 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
     const imgStatus=document.getElementById('edit-upload-status');
     if(imgStatus) imgStatus.style.display='none';
     renderEditTags();
+    editFormOpened = readEditStateForm();
     document.getElementById('edit-modal-overlay').classList.add('show');
   };
+
+  // T-0076：表單上跟「官網狀態或價格」有關的欄位。
+  const EDIT_STATE_INPUTS = { status: 'edit-status', price: 'edit-price', specialPrice: 'edit-special-price',
+    auctionUrl: 'edit-auction-url', auctionEnd: 'edit-auction-end', auctionDescription: 'edit-auction-description' };
+  function readEditStateForm() {
+    return Object.fromEntries(Object.entries(EDIT_STATE_INPUTS).map(([key, id]) => [key, document.getElementById(id)?.value ?? '']));
+  }
+
+  // 存檔時發現別處剛改過：你沒動的欄位換成最新的，你也改了的才問。
+  // 回傳 { merged: 用了別處最新值的說明, kept: 你選擇保留自己的說明 }；取消或擋下回傳 null。
+  async function mergeEditConflict() {
+    const latest = await readLatestSnake(editingSnakeId);
+    const formNow = readEditStateForm();
+    const plan = planEditConflict({ openedToken: editExpectedState, latest, formOpened: editFormOpened || {}, formNow, managed: editingSnakeManaged });
+    if (plan.blocked) { await showAlert(plan.blocked); return null; }
+    const changes = describeStateChanges(plan.rows);
+    let choices = {};
+    if (plan.conflicts.length) {
+      choices = await askChoices({
+        message: `這隻剛在別處被改過，${plan.conflicts.length > 1 ? '這幾欄' : '這一欄'}你也改了，要用哪個？\n你改的其他內容會照樣存。`,
+        notes: changes.map(text => '別處改的：' + text),
+        groups: plan.conflicts.map(c => ({ key: c.key, label: c.label, options: [
+          { value: 'latest', text: '用最新的：' + formatStateValue(c.key, c.latest) },
+          { value: 'mine', text: '用我改的：' + formatStateValue(c.key, c.mine) }
+        ] })),
+        ok: '存檔', cancel: '回到表單'
+      });
+      if (!choices) return null;
+    }
+    const values = resolveEditConflict(plan, choices, formNow);
+    for (const [key, id] of Object.entries(EDIT_STATE_INPUTS)) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.value = values[key];
+      // 價格欄只在「跟最新的不一樣」時才會送出，所以把比較基準換成最新的價格。
+      if (key === 'price' || key === 'specialPrice') el.defaultValue = plan.latestForm[key];
+    }
+    editExpectedState = plan.token;
+    editFormOpened = { ...plan.latestForm };
+    const mine = plan.conflicts.filter(c => choices[c.key] === 'mine');
+    return {
+      merged: describeStateChanges(plan.rows.filter(r => !mine.some(c => c.key === r.key))),
+      kept: mine.map(c => `${c.label}用你改的 ${formatStateValue(c.key, c.mine)}`)
+    };
+  }
 
   window.closeEditModal = () => {
     const closingId = editingSnakeId;
@@ -1992,11 +2078,7 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
     }
   };
 
-  window.saveEdit = async () => {
-    if (!editingSnakeId) return;
-    const btn = document.getElementById('edit-save-btn');
-    btn.disabled = true; btn.textContent = '儲存中...';
-    try {
+  function buildEditPayload() {
       const updatePayload = editingSnakeManaged ? {
         nameZh: document.getElementById('edit-name-zh').value.trim(),
         weight: document.getElementById('edit-weight').value.trim(),
@@ -2045,24 +2127,53 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
       if (exclusionInput.checked !== exclusionInput.defaultChecked) {
         updatePayload.autoMarkdownExcluded = exclusionInput.checked;
       }
-      const saved = await window.saveCatalogChange(editingSnakeId, updatePayload, editExpectedState);
-      if (!saved) return;
-      if (editingSnakeManaged && typeof window.imSyncEditableSnakeFields === 'function') {
-        await window.imSyncEditableSnakeFields({
-          saleDocId: editingSnakeSaleId,
-          code: editingSnakeCode,
-          nameZh: updatePayload.nameZh,
-          weight: updatePayload.weight,
-          frozen: updatePayload.frozen,
-        });
+      return updatePayload;
+  }
+
+  window.saveEdit = async () => {
+    if (!editingSnakeId || editSaving) return;
+    editSaving = true;
+    const btn = document.getElementById('edit-save-btn');
+    btn.disabled = true; btn.textContent = '儲存中...';
+    const merged = new Set(), kept = new Set();
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const updatePayload = buildEditPayload();
+        let saved;
+        try {
+          saved = await window.saveCatalogChange(editingSnakeId, updatePayload, editExpectedState);
+        } catch (e) {
+          // T-0076：別處剛改過 → 合併後自動再存一次，不用關掉表單重填。
+          if (!isWebsiteStateConflict(e)) throw e;
+          const result = await mergeEditConflict();
+          if (!result) return;
+          result.merged.forEach(text => merged.add(text));
+          result.kept.forEach(text => kept.add(text));
+          continue;
+        }
+        if (!saved) return;
+        if (editingSnakeManaged && typeof window.imSyncEditableSnakeFields === 'function') {
+          await window.imSyncEditableSnakeFields({
+            saleDocId: editingSnakeSaleId,
+            code: editingSnakeCode,
+            nameZh: updatePayload.nameZh,
+            weight: updatePayload.weight,
+            frozen: updatePayload.frozen,
+          });
+        }
+        const notes = [];
+        if (merged.size) notes.push(`也合併了別處剛改的：${[...merged].join('、')}`);
+        if (kept.size) notes.push([...kept].join('、'));
+        showToast(notes.length ? `✅ 已儲存，${notes.join('；')}` : '✅ 已儲存！名稱、體重、冷凍設定已同步至相關紀錄');
+        closeEditModal();
+        loadSnakes(true).catch(e=>console.warn('[snakes] edit reconcile failed',e));
+        return;
       }
-      showToast('✅ 已儲存！名稱、體重、冷凍設定已同步至相關紀錄');
-      closeEditModal();
-      loadSnakes(true).catch(e=>console.warn('[snakes] edit reconcile failed',e));
+      throw new Error('這隻一直在別處被改，請稍後再試一次');
     } catch(e) {
       showToast('❌ 儲存失敗：' + e.message);
     }
-    finally { btn.disabled = false; btn.textContent = '儲存變更'; }
+    finally { editSaving = false; btn.disabled = false; btn.textContent = '儲存變更'; }
   };
 
 
@@ -3359,7 +3470,7 @@ window.fabulousExportSelectedPDF=function(){
 
   const w=window.open('','_blank');
   if(!w){window.showToast?.('瀏覽器阻擋了 PDF 視窗，請允許彈出視窗');return;}
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(batchName)} - FABULOUS 選貨清單</title>
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(batchName)} - FABULOUS 選貨清單</title>
   <style>
     @page{size:A4 landscape;margin:10mm}
     *{box-sizing:border-box}
@@ -3383,7 +3494,7 @@ window.fabulousExportSelectedPDF=function(){
     <table><thead><tr><th>#</th><th>編號</th><th>性別</th><th>年份</th><th>Morph</th><th>7折 USD</th><th>進口成本</th><th>實際成本</th><th>市場價</th><th>預估毛利</th></tr></thead><tbody>${rowHtml}</tbody></table>
     ${note?`<div class="note"><strong>批次備註：</strong>${esc(note).replace(/\n/g,'<br>')}</div>`:''}
     <div class="footer"><span>關稅固定以 15% 計入進口成本；其他費用依已勾選個體進口成本比例攤提。</span><span>HM.PYTHONS · FABULOUS Selection</span></div>
-  </div><script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></body></html>`);
+  </div><script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></body></html>`));
   w.document.close();
 };
 
@@ -3459,7 +3570,7 @@ window.fabulousExportCustomerPDF=function(){
   </body></html>`;
   const w=window.open('','_blank');
   if(!w){window.showToast?.('瀏覽器封鎖了彈出視窗，請允許後再試');return;}
-  w.document.open();w.document.write(html);w.document.close();
+  w.document.open();w.document.write(withPrintBar(html));w.document.close();
 };
 
 window.fabulousExportKoreaPDF=function(){
@@ -3507,7 +3618,7 @@ window.fabulousExportKoreaPDF=function(){
   </body></html>`;
   const w=window.open('','_blank');
   if(!w){window.showToast?.('瀏覽器封鎖了彈出視窗，請允許後再試');return;}
-  w.document.open();w.document.write(html);w.document.close();
+  w.document.open();w.document.write(withPrintBar(html));w.document.close();
 };
 
 function fabulousStatePayload(){
@@ -3820,9 +3931,17 @@ window.showPage = (page, btn) => {
   if (btn) btn.classList.add('active');
 };
 
+// T-0076：連續跳兩則時，前一則的計時不會把後一則提早收掉；字多、錯誤訊息停久一點；點一下就收起來。
+let toastTimer = 0;
 window.showToast = function showToast(msg) {
   const t = document.getElementById('toast');
-  t.textContent = msg; t.style.display = 'block';
-  setTimeout(() => { t.style.display = 'none'; }, 3000);
+  if (!t) return;
+  const text = String(msg ?? '');
+  t.textContent = text; t.style.display = 'block';
+  t.setAttribute('role', 'status');
+  t.onclick = () => { clearTimeout(toastTimer); t.style.display = 'none'; };
+  clearTimeout(toastTimer);
+  const ms = Math.min(9000, Math.max(3000, 1500 + text.length * 80) + (text.startsWith('❌') ? 2000 : 0));
+  toastTimer = setTimeout(() => { t.style.display = 'none'; }, ms);
 }
 

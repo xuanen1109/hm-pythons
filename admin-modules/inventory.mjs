@@ -5,12 +5,15 @@ import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
 import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
 import { askConfirm, showAlert } from './ui-dialog.mjs';
+import { withPrintBar } from './print-window.mjs';
+import { autoLabelTables } from './table-labels.mjs';
 import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN, labelCropRect, panCrop, zoomCrop, cropZoom } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
 import { getApp } from "./firebase-bridge.mjs";
 
+autoLabelTables(); // T-0076：手機上表格卡片每格前面補欄位名稱
 // Reuse the already-initialized app from the first script block
 const db2 = getFirestore(getApp('admin-app'));
 
@@ -287,6 +290,18 @@ window.imSetDataCenterArchiveMode=(flag)=>{
   IM_DC_ARCHIVE_MODE=!!flag;
   imRenderDataCenter();
 };
+// T-0076：資料中心上方數字卡片的快速篩選。
+window.imDcQuickFilter=key=>{
+  const sex=document.getElementById('im-dc-sex'), kind=document.getElementById('im-dc-kind');
+  IM_DC_ARCHIVE_MODE=key==='archive';
+  if(sex) sex.value=(key==='M'||key==='F')?key:'';
+  if(kind) kind.value=key==='breeder'?'breeder':'';
+  imRenderDataCenter();
+};
+window.imClearDataCenterFilters=()=>{
+  ['im-dc-q','im-dc-sex','im-dc-kind'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  imRenderDataCenter();   // 留在目前的現役／封存庫，只清搜尋和篩選
+};
 window.imArchiveHistoricalSold=async()=>{
   try{
     await imLoadSalesFast(false);
@@ -533,14 +548,17 @@ window.imRenderDataCenter=()=>{
   (IM.sales||[]).forEach(s=>{const code=imDcCodeOf(s).toLowerCase();if(code){const arr=saleMap.get(code)||[];arr.push(s);saleMap.set(code,arr);}});
   const activeAnimals=(IM.animals||[]).filter(a=>a.archived!==true);
   const archivedAnimals=(IM.animals||[]).filter(a=>a.archived===true);
+  // T-0076：上面的數字直接當篩選：點「公蛇」只看公蛇、點「封存庫」切到封存庫。
+  const sexNow=document.getElementById('im-dc-sex')?.value||'';
+  const kindNow=document.getElementById('im-dc-kind')?.value||'';
   const cards=[
-    ['現役個體',activeAnimals.length],
-    ['公蛇',activeAnimals.filter(a=>a.sex==='M').length],
-    ['母蛇',activeAnimals.filter(a=>a.sex==='F').length],
-    ['種蛇主檔',activeAnimals.filter(a=>a.inBreederList).length],
-    ['🗃️ 封存庫',archivedAnimals.length]
+    ['all','現役個體',activeAnimals.length,!IM_DC_ARCHIVE_MODE&&!sexNow&&!kindNow],
+    ['M','公蛇',activeAnimals.filter(a=>normalizeSnakeSex(a)==='M').length,!IM_DC_ARCHIVE_MODE&&sexNow==='M'&&!kindNow],
+    ['F','母蛇',activeAnimals.filter(a=>normalizeSnakeSex(a)==='F').length,!IM_DC_ARCHIVE_MODE&&sexNow==='F'&&!kindNow],
+    ['breeder','種蛇主檔',activeAnimals.filter(a=>a.inBreederList).length,!IM_DC_ARCHIVE_MODE&&kindNow==='breeder'&&!sexNow],
+    ['archive','🗃️ 封存庫',archivedAnimals.length,IM_DC_ARCHIVE_MODE]
   ];
-  kpi.innerHTML=cards.map(([l,v])=>`<div class="im-kpi"><div class="im-kpi-label">${l}</div><div class="im-kpi-value">${v}</div></div>`).join('');
+  kpi.innerHTML=cards.map(([key,l,v,on])=>`<button type="button" class="im-kpi im-dc-kpi" aria-pressed="${on}" onclick="imDcQuickFilter('${key}')" title="只看${l.replace('🗃️ ','')}"><div class="im-kpi-label">${l}</div><div class="im-kpi-value">${v}</div></button>`).join('');
   const actBtn=document.getElementById('im-dc-active-btn'), arcBtn=document.getElementById('im-dc-archive-btn');
   if(actBtn){actBtn.style.background=IM_DC_ARCHIVE_MODE?'':'#fff4e9';actBtn.style.fontWeight=IM_DC_ARCHIVE_MODE?'':'700';}
   if(arcBtn){arcBtn.style.background=IM_DC_ARCHIVE_MODE?'#fff4e9':'';arcBtn.style.fontWeight=IM_DC_ARCHIVE_MODE?'700':'';}
@@ -563,6 +581,18 @@ window.imRenderDataCenter=()=>{
     if(kind==='saleOnly'&&a._sourceType!=='sales')return false;
     return true;
   }).sort((a,b)=>(imDcCodeOf(a)||a.gene||'').localeCompare(imDcCodeOf(b)||b.gene||''));
+  if(status&&(q||sex||kind)) status.insertAdjacentHTML('beforeend',` <span class="im-dc-showing">目前顯示 <b>${rows.length}</b> 隻<button type="button" class="im-dc-clear" onclick="imClearDataCenterFilters()">清除篩選</button></span>`);
+  // T-0076：點整列（按鈕以外的地方）就打開這隻的主資料；手機上點卡片也一樣。
+  if(!table.dataset.rowOpen){
+    table.dataset.rowOpen='1';
+    table.addEventListener('click',e=>{
+      if(e.target.closest('button,a,input,select,textarea,label')||String(window.getSelection?.()||''))return;
+      const tr=e.target.closest('tr.im-dc-row');
+      const type=tr?.dataset.openType, id=tr?.dataset.openId;
+      if(!type||!id)return;
+      if(IM_DC_ARCHIVE_MODE)imOpenArchivedAnimal(type,id);else imOpenForm(type,id);
+    });
+  }
 
   table.innerHTML=`<thead><tr>
     <th>編號</th><th>中文名稱</th><th>基因／品系</th><th>性別</th><th>體重 (g)</th><th>接受冷凍</th><th>所有人</th><th>出生</th><th>來源</th><th>標籤圖</th><th>${IM_DC_ARCHIVE_MODE?'封存資訊':'資料來源'}</th><th>銷售紀錄</th><th>操作</th>
@@ -578,7 +608,7 @@ window.imRenderDataCenter=()=>{
     const ops=IM_DC_ARCHIVE_MODE
       ?`<button class="action-btn" onclick="imOpenArchivedAnimal('${a._sourceType}','${a._sourceId}')">查看</button><button class="action-btn" onclick="imRestoreArchivedAnimal('${a._sourceType}','${a._sourceId}')">↩ 還原</button>${saleDeleteBtn}`
       :`<button class="action-btn" onclick="imOpenForm('${a._sourceType}','${a._sourceId}')">編輯主資料</button>${latest&&a._sourceType!=='sales'?`<button class="action-btn" onclick="imOpenForm('sales','${latest._id}')">銷售</button>`:''}<button class="action-btn" style="color:#7a4a18;border-color:rgba(181,115,58,.35)" onclick="imOpenArchiveAnimal('${a._sourceType}','${a._sourceId}')">封存</button>${saleDeleteBtn}`;
-    return `<tr>
+    return `<tr class="im-dc-row" data-open-type="${esc(a._sourceType)}" data-open-id="${esc(a._sourceId)}" title="點一下打開主資料">
       <td style="font-family:monospace;font-size:11px">${esc(imDcCodeOf(a)||'—')}</td>
       <td style="max-width:250px"><b>${esc(a.nameZh||'—')}</b></td>
       <td style="max-width:320px"><b>${esc(a.gene||'—')}</b><div style="font-size:9px;color:var(--muted)">${esc(a.species||'')}</div></td>
@@ -942,9 +972,9 @@ window.imPrintPurchaseCertificates = (ids) => {
   const w=window.open('','_blank');
   if(!w){ window.showToast('瀏覽器阻擋了列印視窗，請允許彈出式視窗'); return; }
   w.document.open();
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>hm.pythons 購買證明</title><style>
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>hm.pythons 購買證明</title><style>
     @page{size:A4 portrait;margin:0}*{box-sizing:border-box}body{margin:0;background:#eee;font-family:"Noto Sans TC","Microsoft JhengHei",Arial,sans-serif;color:#35170e}.cert-page{width:210mm;height:297mm;padding:18mm;background:#f8f2e8;page-break-after:always}.cert-page:last-child{page-break-after:auto}.cert-frame{height:100%;background:#fff;border:1px solid #d8b992;padding:15mm;position:relative}.cert-head{display:grid;grid-template-columns:24mm 1fr auto;gap:6mm;align-items:center}.cert-logo{width:22mm;height:22mm;object-fit:contain}.brand{font-family:Georgia,serif;font-size:22px;font-weight:700}.brand-sub{font-size:8px;letter-spacing:3px;color:#b5733a;margin-top:3px}.cert-title{text-align:right}.cert-title strong{display:block;font-size:26px;font-weight:700}.cert-title span{display:block;font-size:9px;letter-spacing:3px;color:#a66532;margin-top:5px}.rule{height:1px;background:#c98d58;margin:10mm 0}.cert-grid{display:grid;grid-template-columns:1fr 1fr;gap:7mm 12mm}.cert-grid>div{border-bottom:1px solid #e4d4c1;padding-bottom:4mm;min-height:18mm}.cert-grid .wide{grid-column:1/-1}.cert-grid label,.note label{display:block;font-size:10px;letter-spacing:1.5px;color:#9a6b49;margin-bottom:2mm}.cert-grid b{font-size:17px;line-height:1.5;font-weight:600}.note{margin-top:9mm;border:1px solid #eadcca;background:#fcf8f2;padding:6mm;min-height:32mm}.note div{font-size:13px;line-height:1.8;color:#6b5344}footer{position:absolute;left:15mm;right:15mm;bottom:12mm;border-top:1px solid #e4d4c1;padding-top:4mm;text-align:center;font-size:9px;letter-spacing:1.5px;color:#a17b61}@media print{body{background:#fff}.cert-page{padding:18mm}}
-  </style></head><body>${pages}<script>window.onload=()=>{setTimeout(()=>window.print(),250)}<\/script></body></html>`);
+  </style></head><body>${pages}<script>window.onload=()=>{setTimeout(()=>window.print(),250)}<\/script></body></html>`));
   w.document.close();
 };
 
@@ -1204,8 +1234,8 @@ window.imPrintConsignmentHandoff=(batchId)=>{
     </tbody></table><div class="sign"><div>交付人簽收：________________________</div><div>收件人簽收：________________________</div><div>日期：________________________</div></div>
   </div></section>`;
   const w=window.open('','_blank'); if(!w){window.showToast('請允許彈出式視窗');return;}
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣展示交接單</title><style>
-  @page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#eee;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.sheet{width:210mm;height:297mm;padding:8mm 10mm;background:#f8f2e8;page-break-after:always;overflow:hidden}.sheet:last-child{page-break-after:auto}.frame{height:281mm;background:#fff;border:1px solid #d8b992;padding:7mm 8mm;overflow:hidden}header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4mm;border-bottom:1px solid #c98d58;padding-bottom:3mm}h1{margin:0;font-size:18px;font-weight:700;line-height:1.15}header small{display:block;color:#a66532;letter-spacing:1.4px;margin-top:1.5px;font-size:8.5px}header>strong{font-size:11px;color:#7a4a18}.meta{display:flex;gap:7mm;flex-wrap:wrap;padding:3mm 0;font-size:9px;line-height:1.2}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.4px;line-height:1.22}th,td{border:1px solid #dfd0be;padding:1.35mm 1.1mm;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere}th{background:#fbf5ed;font-size:7.2px;white-space:nowrap}.sell-check{white-space:nowrap;line-height:1.45;font-size:7.1px}.sign{display:grid;grid-template-columns:1fr 1fr;column-gap:10mm;row-gap:4mm;margin-top:5mm;font-size:9px}.sign div:last-child{grid-column:1/-1}.sheet table th:nth-child(1),.sheet table td:nth-child(1){width:4.5%}.sheet table th:nth-child(2),.sheet table td:nth-child(2){width:12.5%}.sheet table th:nth-child(3),.sheet table td:nth-child(3){width:15%}.sheet table th:nth-child(4),.sheet table td:nth-child(4){width:5.5%}.sheet table th:nth-child(5),.sheet table td:nth-child(5){width:24%}.sheet table th:nth-child(6),.sheet table td:nth-child(6){width:11%}.sheet table th:nth-child(7),.sheet table td:nth-child(7){width:15%}.sheet table th:nth-child(8),.sheet table td:nth-child(8){width:12.5%}@media print{html,body{background:#fff}.sheet{break-after:page}.sheet:last-child{break-after:auto}}</style></head><body>${copy('我方留存')}${copy('寄賣方留存')}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣展示交接單</title><style>
+  @page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#eee;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.sheet{width:210mm;height:297mm;padding:8mm 10mm;background:#f8f2e8;page-break-after:always;overflow:hidden}.sheet:last-child{page-break-after:auto}.frame{height:281mm;background:#fff;border:1px solid #d8b992;padding:7mm 8mm;overflow:hidden}header{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4mm;border-bottom:1px solid #c98d58;padding-bottom:3mm}h1{margin:0;font-size:18px;font-weight:700;line-height:1.15}header small{display:block;color:#a66532;letter-spacing:1.4px;margin-top:1.5px;font-size:8.5px}header>strong{font-size:11px;color:#7a4a18}.meta{display:flex;gap:7mm;flex-wrap:wrap;padding:3mm 0;font-size:9px;line-height:1.2}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.4px;line-height:1.22}th,td{border:1px solid #dfd0be;padding:1.35mm 1.1mm;text-align:left;vertical-align:top;word-break:break-word;overflow-wrap:anywhere}th{background:#fbf5ed;font-size:7.2px;white-space:nowrap}.sell-check{white-space:nowrap;line-height:1.45;font-size:7.1px}.sign{display:grid;grid-template-columns:1fr 1fr;column-gap:10mm;row-gap:4mm;margin-top:5mm;font-size:9px}.sign div:last-child{grid-column:1/-1}.sheet table th:nth-child(1),.sheet table td:nth-child(1){width:4.5%}.sheet table th:nth-child(2),.sheet table td:nth-child(2){width:12.5%}.sheet table th:nth-child(3),.sheet table td:nth-child(3){width:15%}.sheet table th:nth-child(4),.sheet table td:nth-child(4){width:5.5%}.sheet table th:nth-child(5),.sheet table td:nth-child(5){width:24%}.sheet table th:nth-child(6),.sheet table td:nth-child(6){width:11%}.sheet table th:nth-child(7),.sheet table td:nth-child(7){width:15%}.sheet table th:nth-child(8),.sheet table td:nth-child(8){width:12.5%}@media print{html,body{background:#fff}.sheet{break-after:page}.sheet:last-child{break-after:auto}}</style></head><body>${copy('我方留存')}${copy('寄賣方留存')}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`));
   w.document.close();
 };
 
@@ -1227,7 +1257,7 @@ function imOpenConsignmentLabelPrint(items){
   const labels=(items||[]).map(r=>`<section class="label"><div class="code">${imConsignmentEsc(r.saleId||'—')} · ${imConsignmentEsc(imConsignmentSex(r.sex))}</div><div class="zh">${imConsignmentEsc(r.nameZh||'—')}</div><div class="gene">${imConsignmentEsc(r.nameEn||r.gene||'—')}</div><div class="price">${imConsignmentMoney(r.originalPrice)}</div></section>`).join('');
   const w=window.open('','_blank');
   if(!w){window.showToast('請允許彈出式視窗');return;}
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣盒標</title><style>@page{size:60mm 40mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.label{width:60mm;height:40mm;padding:4mm 5mm;page-break-after:always;position:relative;border:.3mm solid #d8b992}.label:last-child{page-break-after:auto}.code{font-size:10px;font-weight:700}.zh{font-size:12px;font-weight:800;margin-top:2mm}.gene{font-size:8.5px;line-height:1.3;margin-top:1.5mm;max-height:10mm;overflow:hidden}.price{position:absolute;right:5mm;bottom:4mm;font-size:16px;font-weight:800;color:#b5733a}</style></head><body>${labels}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`);
+  w.document.write(withPrintBar(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>寄賣盒標</title><style>@page{size:60mm 40mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#35170e}.label{width:60mm;height:40mm;padding:4mm 5mm;page-break-after:always;position:relative;border:.3mm solid #d8b992}.label:last-child{page-break-after:auto}.code{font-size:10px;font-weight:700}.zh{font-size:12px;font-weight:800;margin-top:2mm}.gene{font-size:8.5px;line-height:1.3;margin-top:1.5mm;max-height:10mm;overflow:hidden}.price{position:absolute;right:5mm;bottom:4mm;font-size:16px;font-weight:800;color:#b5733a}</style></head><body>${labels}<script>window.onload=()=>setTimeout(()=>window.print(),250)<\/script></body></html>`));
   w.document.close();
 }
 
@@ -1702,7 +1732,7 @@ window.imPrintCombinedReport = () => {
   const today=new Date().toLocaleDateString('zh-TW');
 
   const win=window.open('','_blank');
-  win.document.write(`<html><head><title>hm.pythons 訂購單 ${today}</title>
+  win.document.write(withPrintBar(`<html><head><title>hm.pythons 訂購單 ${today}</title>
   <style>
     body{font-family:'Noto Sans TC',sans-serif;padding:24px;max-width:700px;margin:0 auto;font-size:13px}
     h2{color:#3B1A10;margin-bottom:4px}
@@ -1796,7 +1826,7 @@ window.imPrintCombinedReport = () => {
   </table>
   <br>
   <button onclick="window.print()" style="padding:8px 20px;background:#3B1A10;color:#EDD4A8;border:none;border-radius:4px;cursor:pointer;font-size:13px">🖨️ 列印 / 存 PDF</button>
-  </body></html>`);
+  </body></html>`));
   win.document.close();
 };
 
@@ -5916,9 +5946,80 @@ function ssBuildPackage(snake) {
     source: 'CB',  // 預設自繁
     frozen: snake.frozen === '是' ? 'yes' : (snake.frozen === '否' ? 'no' : ''),
     price: ssExtractPrice(snake.price),
-    imgUrl: snake.imgUrl || ''
+    imgUrl: snake.imgUrl || '',
+    photos: ssPhotoUrls(snake)
   };
 }
+
+// T-0076：ScaleSwap 刊登要上傳照片——封面加上其他照片（官網上就是標籤圖），去掉重複。
+function ssPhotoUrls(snake) {
+  const list = [snake?.imgUrl, ...(Array.isArray(snake?.photos) ? snake.photos : [])]
+    .map(u => String(u || '').trim()).filter(u => /^(https?:|\/|data:image\/)/i.test(u));
+  return [...new Set(list)].slice(0, 12);
+}
+function ssPhotoFileName(snake, i, type) {
+  const base = String(snake?.code || snake?.nameEn || 'hm_pythons').replace(/[^0-9A-Za-z_-]+/g, '_').replace(/^_+|_+$/g, '') || 'hm_pythons';
+  const ext = /png/i.test(type) ? 'png' : /webp/i.test(type) ? 'webp' : /svg/i.test(type) ? 'svg' : 'jpg';
+  return `${base}-${i + 1}.${ext}`;
+}
+async function ssFetchPhoto(url) {
+  try {
+    const r = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const b = await r.blob();
+    if (!/^image\//i.test(b.type)) throw new Error('不是圖片');
+    return b;
+  } catch (err) {
+    // 讀不到原檔時，改用畫面上的圖重新存一份（畫質幾乎一樣）
+    const img = await new Promise((resolve, reject) => {
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => resolve(im); im.onerror = () => reject(err); im.src = url;
+    });
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext('2d').drawImage(img, 0, 0);
+    return await new Promise((resolve, reject) => c.toBlob(b => b ? resolve(b) : reject(err), 'image/jpeg', 0.95));
+  }
+}
+// 手機（觸控）用分享面板一次存進相簿；電腦直接下載。
+const ssPreferShare = () => typeof navigator.share === 'function' && !!window.matchMedia?.('(pointer: coarse)').matches;
+const SS_PHOTO_FILES = new Map(); // 準備好的照片檔：手機要再按一次時直接叫出分享
+window.ssSavePhotos = async (key, btn) => {
+  const snake = (window.allSnakes || []).find(s => ssSnakeKey(s) === key);
+  const urls = ssPhotoUrls(snake);
+  if (!snake || !urls.length) { showToast('❌ 這隻還沒有照片'); return; }
+  if (btn && !btn.dataset.label) btn.dataset.label = btn.textContent;
+  const done = text => { if (btn) { btn.disabled = false; btn.textContent = text || btn.dataset.label; } };
+  const share = async files => {
+    try {
+      await navigator.share({ files, title: snake.code || snake.nameZh || 'HM Pythons' });
+      SS_PHOTO_FILES.delete(key); done(); showToast(`✅ 好了，共 ${files.length} 張照片`);
+    } catch (err) {
+      if (err?.name === 'AbortError') { done(); return; }
+      if (err?.name === 'NotAllowedError') { done('📲 照片準備好了，再按一次'); return; } // 準備太久，手機要再按一次
+      throw err;
+    }
+  };
+  try {
+    const ready = SS_PHOTO_FILES.get(key);
+    if (ready && ssPreferShare() && navigator.canShare?.({ files: ready })) { await share(ready); return; }
+    if (btn) { btn.disabled = true; btn.textContent = `準備 ${urls.length} 張照片…`; }
+    const blobs = await Promise.all(urls.map(ssFetchPhoto));
+    const files = blobs.map((b, i) => new File([b], ssPhotoFileName(snake, i, b.type), { type: b.type || 'image/jpeg' }));
+    if (ssPreferShare() && navigator.canShare?.({ files })) { SS_PHOTO_FILES.set(key, files); await share(files); return; }
+    for (const file of files) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      await new Promise(r => setTimeout(r, 300));
+    }
+    done(); showToast(`✅ 已下載 ${files.length} 張照片（${files[0].name} 起）`);
+  } catch (err) {
+    console.warn('[ssSavePhotos]', err);
+    done(); showToast('❌ 照片存不下來：' + (err?.message || err) + '；可以點小圖打開後長按存檔');
+  }
+};
 
 // 複製到剪貼簿
 window.ssCopy = (text, btn) => {
@@ -6258,15 +6359,13 @@ window.ssRender = () => {
           ${ssRenderField('要價 Price (NT$)', pkg.price ? String(pkg.price) : '(請手動填寫)', id+'-price')}
 
           <div style="margin-top:14px; padding:12px; background:white; border-radius:6px; border:1px solid rgba(181,115,58,0.15);">
-            <div style="font-size:11px; color:var(--muted); margin-bottom:8px; font-weight:600;">📷 圖片（封面）</div>
-            <div style="display:flex; gap:10px; align-items:flex-start;">
-              <img src="${pkg.imgUrl}" style="width:80px; height:80px; object-fit:cover; border-radius:5px;" onerror="this.style.display='none'">
-              <div style="flex:1;">
-                <div style="font-size:10px; color:var(--muted); word-break:break-all; margin-bottom:6px;">${esc(pkg.imgUrl)}</div>
-                <button onclick="ssCopy('${pkg.imgUrl.replace(/'/g, "\\'")}', this)" style="font-size:11px; padding:4px 10px; background:var(--copper); color:white; border:none; border-radius:4px; cursor:pointer;">📋 複製網址</button>
-                <a href="${pkg.imgUrl}" download target="_blank" style="font-size:11px; padding:4px 10px; background:#4a7fb5; color:white; border:none; border-radius:4px; text-decoration:none; margin-left:6px;">⬇️ 下載</a>
-              </div>
+            <div style="font-size:11px; color:var(--muted); margin-bottom:8px; font-weight:600;">📷 照片（${pkg.photos.length} 張，第一張是封面）</div>
+            ${pkg.photos.length ? `<div class="ss-photo-strip">${pkg.photos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener" title="打開第 ${i + 1} 張（可長按存檔）"><img src="${esc(u)}" alt="第 ${i + 1} 張" loading="lazy" onerror="this.parentElement.style.display='none'"></a>`).join('')}</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+              <button type="button" class="ss-save-photos" data-ss-key="${esc(snakeKey)}" onclick="ssSavePhotos(this.dataset.ssKey, this)">📥 存下全部照片（${pkg.photos.length} 張）</button>
+              <button type="button" class="ss-copy-cover" data-url="${esc(pkg.photos[0])}" onclick="ssCopy(this.dataset.url, this)">📋 複製封面網址</button>
             </div>
+            <div style="font-size:11px; color:var(--muted); margin-top:6px; line-height:1.6;">手機：按「存下全部照片」→ 選「儲存影像」，一次存進相簿。電腦：存到「下載」資料夾。</div>` : '<div style="font-size:12px; color:#c45;">⚠️ 這隻還沒有照片，先按「編輯」加照片</div>'}
           </div>
         </div>
       </div>

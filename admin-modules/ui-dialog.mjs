@@ -45,3 +45,66 @@ function open(message, { ok = '確定', cancel = '取消', danger, alertOnly = f
 
 export const askConfirm = (message, options) => open(message, options);
 export const showAlert = (message, options) => open(message, { ...options, alertOnly: true }).then(() => undefined);
+
+// T-0076：有單選題的視窗。groups 每組預設選第一個；按確定回傳 { key: value }，取消回傳 null。
+// 用法：const pick = await askChoices({ message, notes: ['特價：1,500 → 1,300'], groups: [{ key, label, options: [{ value, text }] }] });
+export function askChoices({ message = '', notes = [], groups = [], ok = '確定', cancel = '取消' } = {}) {
+  const defaults = () => Object.fromEntries(groups.map(g => [g.key, g.options?.[0]?.value]));
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    if (typeof d.showModal !== 'function') { resolve(window.confirm(String(message)) ? defaults() : null); return; }
+    const n = ++seq;
+    d.className = 'ui-dialog ui-dialog-choices';
+    d.setAttribute('aria-describedby', 'ui-dialog-msg-' + n);
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const p = document.createElement('p');
+    p.className = 'ui-dialog-msg';
+    p.id = 'ui-dialog-msg-' + n;
+    p.textContent = String(message ?? '');
+    form.append(p);
+    if (notes.length) {
+      const list = document.createElement('ul');
+      list.className = 'ui-dialog-notes';
+      notes.forEach(text => { const li = document.createElement('li'); li.textContent = text; list.append(li); });
+      form.append(list);
+    }
+    groups.forEach((g, gi) => {
+      const set = document.createElement('fieldset');
+      set.className = 'ui-dialog-choice';
+      const legend = document.createElement('legend');
+      legend.textContent = g.label;
+      set.append(legend);
+      (g.options || []).forEach((o, oi) => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'radio'; input.name = `ui-choice-${n}-${gi}`; input.value = o.value; input.checked = oi === 0;
+        const span = document.createElement('span');
+        span.textContent = o.text;
+        label.append(input, span);
+        set.append(label);
+      });
+      form.append(set);
+    });
+    const row = document.createElement('div');
+    row.className = 'ui-dialog-btns';
+    const button = (label, value, cls) => {
+      const b = document.createElement('button');
+      b.type = 'submit'; b.value = value; b.className = cls; b.textContent = label;
+      return b;
+    };
+    const okBtn = button(ok, 'ok', 'ui-dialog-ok');
+    row.append(button(cancel, 'cancel', 'ui-dialog-cancel'), okBtn);
+    form.append(row);
+    d.append(form);
+    d.addEventListener('close', () => {
+      const picked = d.returnValue === 'ok' ? Object.fromEntries(groups.map((g, gi) => [g.key,
+        form.querySelector(`input[name="ui-choice-${n}-${gi}"]:checked`)?.value ?? g.options?.[0]?.value])) : null;
+      d.remove();
+      resolve(picked);
+    }, { once: true });
+    document.body.append(d);
+    d.showModal();
+    okBtn.focus();
+  });
+}
