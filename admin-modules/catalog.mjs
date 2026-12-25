@@ -7,6 +7,7 @@ import { planEditConflict, resolveEditConflict, describeStateChanges, websiteSta
 import { askConfirm, showAlert, askChoices } from './ui-dialog.mjs';
 import { withPrintBar } from './print-window.mjs';
 import { copySnakeLink } from './share-link.mjs';
+import { twTimeMs as auctionScheduleEndMs } from './tw-date.mjs'; // 沒寫時區的結標時間一律當台灣時間；「今天要處理」用同一套
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, orderBy, runTransaction, serverTimestamp } from "./firebase-bridge.mjs";
@@ -754,6 +755,7 @@ window.imRefreshAllIndividuals = async ({showAll=false,force=false}={}) => {
 window.loadSnakes = loadSnakes;
 
 function renderSnakes() {
+  window.imTodayRefresh?.(); // T-0078：個體有變，「今天要處理」跟著更新
   const grid = document.getElementById('snake-grid');
   const listTitle = document.getElementById('list-title');
   if (listTitle) {
@@ -3408,6 +3410,7 @@ window.fabulousAddExpense=function(){fabulousExpenses.push({id:'e'+Date.now(),na
 window.fabulousRemoveExpense=function(i){fabulousExpenses.splice(i,1);fabulousRenderExpenses();fabulousRenderTable();fabulousScheduleSave();};
 window.fabulousUpdateExpense=function(i,key,value){if(!fabulousExpenses[i])return;fabulousExpenses[i][key]=key==='amount'?(Number(value)||0):value;fabulousRenderTable();fabulousScheduleSave();};
 function fabulousScheduleSave(){clearTimeout(fabulousSaveTimer);fabulousSaveTimer=setTimeout(()=>fabulousSave(true),600);}
+window.fabulousScheduleSave=fabulousScheduleSave; // T-0078：批次名稱、來源目的地、備註的欄位要呼叫得到，不然改了不會自動存
 function fabulousSelectedExportRows(){
   return fabulousSelectedRows().map(r=>{
     const listUsd=Number(r.usd)||0, usd70=fabulous70Usd(r), importTwd=fabulousTwd(r), actualTwd=fabulousActualCost(r), marketTwd=fabulousMarketValue(r);
@@ -3800,16 +3803,6 @@ const AUCTION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 let auctionScheduleRows = [];
 let auctionScheduleEditingId = '';
 const auctionScheduleEsc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-function auctionScheduleEndMs(raw) {
-  if (!raw) return NaN;
-  if (typeof raw?.toMillis === 'function') return raw.toMillis();
-  if (typeof raw?.seconds === 'number') return raw.seconds*1000;
-  const v = String(raw).trim();
-  // datetime-local 沒時區，後台的時間統一以台灣時間解讀，不隨瀏覽者時區變化。
-  const normalized = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d)?$/.test(v)
-    ? v.replace(' ','T') + '+08:00' : v;
-  return new Date(normalized).getTime();
-}
 function auctionScheduleCategory(s,now=Date.now()) {
   const end = auctionScheduleEndMs(s.auctionEnd);
   if (s.status !== 'auction' || s.publicVisible===false) return 'inactive';

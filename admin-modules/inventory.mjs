@@ -13,6 +13,9 @@ import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { todayTW } from './tw-date.mjs'; // T-0077：台灣日期，凌晨不會變成前一天
 import { copySnakeLink } from './share-link.mjs';
+import { installTodayList } from './today-ui.mjs';
+import { looseDay } from './today-list.mjs';
+import { readBackupStatus } from './backup-restore.mjs';
 import { eggRecords, legacyEggs, damClutches, statusText, eggChoices, hatchTotals, hatchWindow, laysEggs, INCUBATION, speciesKey,
   eggDay, daysBetween, shortDay, sameYearRecord, saveHatchToDam, saveEggEdits } from './egg-hatch.mjs'; // T-0078：產蛋連出蛋
 import { suggestSire } from './hatch-sire.mjs'; // T-0077：出蛋登記依交配紀錄帶入公蛇
@@ -436,11 +439,13 @@ async function imLoadAll(force=false) {
   } finally {
     IM_LOAD_PROMISE = null;
   }
+  window.imTodayRefresh?.();
 }
 
 // 手機最常用的銷售頁只讀真正需要的 4 個 collection，
 // 不再每次連鼠量、交配、公基金參數一起抓。
-async function imLoadSalesFast(force=false) {
+// knownSite：官網個體剛讀過的話直接用，不再讀一次
+async function imLoadSalesFast(force=false, knownSite=null) {
   if (!force && IM.sales.length && (Date.now() - IM_LAST_SALES_LOAD) < IM_SALES_CACHE_MS) return;
   if (IM_SALES_LOAD_PROMISE) return IM_SALES_LOAD_PROMISE;
   IM_SALES_LOAD_PROMISE = (async () => {
@@ -449,7 +454,7 @@ async function imLoadSalesFast(force=false) {
       return snap.docs.map(d => ({ _id: d.id, ...d.data() }));
     };
     const [rawMales,rawFemales,rawSales,siteRows] = await Promise.all([
-      load(COL.males), load(COL.females), load(COL.sales), load(COL.site).catch(()=>[])
+      load(COL.males), load(COL.females), load(COL.sales), knownSite || load(COL.site).catch(()=>[])
     ]);
     IM.animals=imBuildVirtualDataCenter(rawMales,rawFemales,rawSales);
     IM.males=IM.animals.filter(a=>a._sourceType==='males'&&a.archived!==true).map(a=>({...a,_id:a._sourceId}));
@@ -465,6 +470,7 @@ async function imLoadSalesFast(force=false) {
   } finally {
     IM_SALES_LOAD_PROMISE = null;
   }
+  window.imTodayRefresh?.();
 }
 window.imLoadSalesFast = imLoadSalesFast;
 
@@ -482,6 +488,7 @@ async function imLoadBreedersFast(force=false) {
     IM_LAST_BREEDERS_LOAD=Date.now();
   })();
   try{ await IM_BREEDERS_LOAD_PROMISE; } finally { IM_BREEDERS_LOAD_PROMISE=null; }
+  window.imTodayRefresh?.();
 }
 window.imLoadBreedersFast=imLoadBreedersFast;
 
@@ -499,6 +506,7 @@ async function imLoadBreedingFast(force=false) {
     const now=Date.now(); IM_LAST_BREEDERS_LOAD=now; IM_LAST_BREEDING_LOAD=now;
   })();
   try{ await IM_BREEDING_LOAD_PROMISE; } finally { IM_BREEDING_LOAD_PROMISE=null; }
+  window.imTodayRefresh?.();
 }
 window.imLoadBreedingFast=imLoadBreedingFast;
 
@@ -518,6 +526,7 @@ async function imLoadFoodFast(force=false) {
     IM_LAST_FOOD_LOAD=Date.now();
   })();
   try{ await IM_FOOD_LOAD_PROMISE; } finally { IM_FOOD_LOAD_PROMISE=null; }
+  window.imTodayRefresh?.();
 }
 window.imLoadFoodFast=imLoadFoodFast;
 
@@ -714,6 +723,13 @@ function isLow(r, p) { return r.weeklyUse>0 && r.stock < p.保險庫存週*r.wee
 function needQty(r, p) {
   if (r.weeklyUse<=0) return 0;
   return Math.max(0, Math.ceil(p.保險庫存週*r.weeklyUse + p.多叫數量週*r.weeklyUse - r.stock));
+}
+
+// T-0078：解除隔離日期用日期欄位，到期提醒才算得準。以前打成別的文字、看不懂的就照原樣留著
+function imIsoEndInput(value) {
+  const day = looseDay(value, todayTW());
+  return !value || day ? `<input class="form-input" id="im-f-isoEnd" type="date" value="${day}">`
+    : `<input class="form-input" id="im-f-isoEnd" value="${esc(value)}" placeholder="例：2026/12/31">`;
 }
 
 // ── RENDER TABLES ────────────────────────────────
@@ -1838,8 +1854,10 @@ window.imPrintCombinedReport = () => {
 
 // ── DASHBOARD ────────────────────────────────────
 window.imRenderDashboard = async () => {
-  if (!IM.males.length && !IM.females.length) await imLoadAll();
-  const isoAll = [...IM.males,...IM.females].filter(r=>r.status==='隔離中');
+  window.imTodayRefresh?.();
+  // 只看過銷售或公母頁的話，交配和鼠量還沒讀，這裡要整批讀過才算（T-0078）
+  if (Date.now() - IM_LAST_FULL_LOAD > IM_SECTION_CACHE_MS) await imLoadAll();
+  const isoAll = [...IM.males.map(r=>({...r,_kind:'males'})),...IM.females.map(r=>({...r,_kind:'females'}))].filter(r=>r.status==='隔離中');
   const sold = IM.sales.filter(r=>r.status==='到貨、結案');
   const avail = IM.sales.filter(r=>r.status==='待售');
   const rev = sold.reduce((s,r)=>s+(r.price||0),0);
@@ -1852,14 +1870,6 @@ window.imRenderDashboard = async () => {
     {l:'已結案銷售額',v:fmtMoney(rev),s:`公基金累計 ${fmtMoney(fund)}`},
   ].map(k=>`<div class="im-kpi"><div class="im-kpi-label">${k.l}</div><div class="im-kpi-value">${k.v}</div><div class="im-kpi-sub">${k.s}</div></div>`).join('');
 
-  // alerts
-  const lowAlerts = [];
-  Object.entries(IM.foodParams).forEach(([owner,p]) => {
-    IM.foodRows.filter(r=>r.owner===owner).forEach(r=>{ if(isLow(r,p)) lowAlerts.push(`${owner}：${r.type} ${r.size}`); });
-  });
-  document.getElementById('im-dash-alerts').innerHTML = lowAlerts.length
-    ? `<div class="im-alert">⚠️ 低庫存：${lowAlerts.join('、')}</div>` : '';
-
   document.getElementById('im-dash-avail').innerHTML = `<thead><tr style="background:var(--cream)"><th style="padding:8px 12px;color:var(--muted);font-size:11px">所有人</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">基因</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">售價</th></tr></thead>
   <tbody>${avail.map(r=>`<tr style="border-bottom:1px solid rgba(181,115,58,0.07)">
     <td style="padding:8px 12px">${ownerSpan(r.owner)}</td>
@@ -1870,8 +1880,8 @@ window.imRenderDashboard = async () => {
   document.getElementById('im-dash-iso').innerHTML = `<thead><tr style="background:var(--cream)"><th style="padding:8px 12px;color:var(--muted);font-size:11px">所有人</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">基因</th><th style="padding:8px 12px;color:var(--muted);font-size:11px">解隔日</th></tr></thead>
   <tbody>${isoAll.map(r=>`<tr style="border-bottom:1px solid rgba(181,115,58,0.07)">
     <td style="padding:8px 12px">${ownerSpan(r.owner)}</td>
-    <td style="padding:8px 12px;font-size:11px">${r.gene||''}</td>
-    <td style="padding:8px 12px;font-size:11px;color:#8b5e10">${r.isoEnd||'—'}</td>
+    <td style="padding:8px 12px;font-size:11px"><button type="button" class="today-link" style="padding:4px 0;font-size:12px;text-align:left" onclick="imOpenForm('${r._kind}','${esc(r._id)}')">${esc(r.nameZh||r.gene||'未命名個體')}</button></td>
+    <td style="padding:8px 12px;font-size:11px;color:#8b5e10">${esc(r.isoEnd||'沒填')}</td>
   </tr>`).join('')||'<tr><td colspan="3" style="padding:16px;text-align:center;color:var(--muted)">無</td></tr>'}</tbody>`;
 
   const recent = [...IM.breeding].reverse().slice(0,8);
@@ -2438,7 +2448,7 @@ window.imOpenForm = async (section, id) => {
       </div>
       <div class="form-group"><label class="form-label">來源</label><input class="form-input" id="im-f-source" value="${esc(r.source||'')}"></div>
       <div class="form-group"><label class="form-label">飼養狀況</label><select class="form-select" id="im-f-status"><option ${(r.status||'安全穩定')==='安全穩定'?'selected':''}>安全穩定</option><option ${r.status==='隔離中'?'selected':''}>隔離中</option></select></div>
-      <div class="form-group"><label class="form-label">解除隔離日期</label><input class="form-input" id="im-f-isoEnd" value="${esc(r.isoEnd||'')}"></div>
+      <div class="form-group"><label class="form-label">解除隔離日期</label>${imIsoEndInput(r.isoEnd)}</div>
       ${imPhotosHtml()}
       <div class="form-group im-form-full"><label class="form-label">親代A</label><input class="form-input" id="im-f-sireA" value="${esc(r.sireA||'')}"></div>
       <div class="form-group im-form-full"><label class="form-label">親代B</label><input class="form-input" id="im-f-damB" value="${esc(r.damB||'')}"></div>
@@ -2527,7 +2537,7 @@ window.imOpenForm = async (section, id) => {
       </div>
       <div class="form-group"><label class="form-label">來源</label><input class="form-input" id="im-f-source" value="${esc(r.source||'')}"></div>
       <div class="form-group"><label class="form-label">飼養狀況</label><select class="form-select" id="im-f-status"><option ${(r.status||'安全穩定')==='安全穩定'?'selected':''}>安全穩定</option><option ${r.status==='隔離中'?'selected':''}>隔離中</option></select></div>
-      <div class="form-group"><label class="form-label">解除隔離日期</label><input class="form-input" id="im-f-isoEnd" value="${esc(r.isoEnd||'')}"></div>
+      <div class="form-group"><label class="form-label">解除隔離日期</label>${imIsoEndInput(r.isoEnd)}</div>
       ${imPhotosHtml()}
       <div class="form-group im-form-full"><label class="form-label">親代A</label><input class="form-input" id="im-f-sireA" value="${esc(r.sireA||'')}"></div>
       <div class="form-group im-form-full"><label class="form-label">親代B</label><input class="form-input" id="im-f-damB" value="${esc(r.damB||'')}"></div>
@@ -6037,20 +6047,40 @@ function hatchClutchLinks(code, items) {
   return links.length ? `<div class="hatch-clutch-links">${links.map(([page, label]) =>
     `<button type="button" class="action-btn" onclick="hatchShowClutch('${page}', this.dataset.q)" data-q="${esc(q)}">${label}</button>`).join('')}</div>` : '';
 }
+const imSetField = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+// 銷售記錄換成只看某一胎或某個階段，其他篩選先清掉
+function imSetSalesFilter({ q = '', stage = 'all' } = {}) {
+  imSetField('im-q-sales', q);
+  ['im-f-sales-status', 'im-f-sales-owner', 'im-f-sales-year'].forEach(id => imSetField(id, ''));
+  imSetField('im-f-sales-archive', 'active');
+  imSetField('im-f-sales-stage', stage);
+}
 window.hatchShowClutch = (page, q) => {
-  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-  if (page === 'im-sales') {
-    set('im-q-sales', q);
-    ['im-f-sales-status', 'im-f-sales-owner', 'im-f-sales-year'].forEach(id => set(id, ''));
-    set('im-f-sales-archive', 'active');
-    set('im-f-sales-stage', 'all');
-  } else {
+  const set = imSetField;
+  if (page === 'im-sales') imSetSalesFilter({ q });
+  else {
     const kind = page === 'im-males' ? 'males' : 'females';
     set(`im-q-${kind}`, q);
     [`im-f-${kind}-species`, `im-f-${kind}-owner`, `im-f-${kind}-status`].forEach(id => set(id, ''));
   }
   if (typeof window.mobileAdminGo === 'function') window.mobileAdminGo(page);
   else window.showPage?.(page, null);
+};
+
+// 從「今天要處理」過來：打開出蛋登記並選好這隻母蛇
+window.hatchOpenForDam = async id => {
+  window.mobileAdminGo('im-hatch');
+  await imLoadBreedingFast(false);
+  const dam = IM.females.find(f => f._id === id), codeOf = (map, name) => Object.keys(map).find(code => map[code] === name);
+  if (!dam) { window.showToast('❌ 找不到這隻母蛇，可能已經封存'); return; }
+  // 編號看所有人和物種，先換成這隻母蛇的；跨人配種的再自己改成內部合作
+  imSetField('hatch-owner', codeOf(OWNER_MAP, dam.owner) || 'X');
+  const species = codeOf(SPECIES_FULL, speciesKey(dam.species));
+  if (species) imSetField('hatch-species', species);
+  hatchOwnerChanged();
+  imSetField('hatch-dam', id);
+  hatchParentSelectionChanged('dam');
+  document.getElementById('hatch-dam')?.scrollIntoView({ block: 'center', behavior: 'instant' });
 };
 
 // 這胎記好了：下一胎重新幫忙選產蛋紀錄
@@ -6799,6 +6829,46 @@ function ssRenderField(label, value, fieldId, multiline) {
   `;
 }
 
+
+// ── T-0078：今天要處理（規則在 today-list.mjs，畫面在 today-ui.mjs）──
+let imBackupStatus; // undefined：還沒讀；null：沒有備份過
+const todayList = installTodayList({
+  data: () => ({
+    now: Date.now(), snakes: window.allSnakes || null,
+    core: IM_LAST_SALES_LOAD ? { sales: IM.sales, males: IM.males, females: IM.females, animals: IM.animals, siteOf: imSiteProjectionBySaleId } : null,
+    food: IM_LAST_FOOD_LOAD ? { rows: IM.foodRows, params: IM.foodParams, isLow } : null,
+    backup: imBackupStatus, loadedAt: Math.min(IM_LAST_SALES_LOAD, IM_LAST_FOOD_LOAD)
+  }),
+  load: async () => {
+    if (IM_LOAD_PROMISE) await IM_LOAD_PROMISE; // 總覽正在整批讀，等它就好
+    await Promise.all([
+      imLoadSalesFast(false, (window.allSnakes || []).map(s => ({ ...s, _id: s._docId || s.id }))),
+      imLoadFoodFast(false),
+      readBackupStatus({ sdk: inventorySDK, db: db2 }).then(status => { imBackupStatus = status; })
+    ]);
+  },
+  openKind: key => {
+    const go = page => window.mobileAdminGo(page);
+    if (['awaiting_payment', 'awaiting_delivery', 'fund_due'].includes(key)) { imSetSalesFilter({ stage: key }); go('im-sales'); }
+    else if (key === 'auction_today') { imSetField('auction-schedule-search', ''); imSetField('auction-schedule-filter', 'soon'); go('auction-schedule'); }
+    else if (key === 'auction_over') window.mobileFilterSnakes('auction');
+    else if (key === 'food') go('im-food');
+    else if (key === 'backup') go('im-seed');
+    else if (key === 'eggs' && document.getElementById('page-im-dashboard').classList.contains('active')) go('im-kpi');
+    else { todayList.focus(key); go('im-dashboard'); }
+  },
+  openRow: (key, row, line) => {
+    if (['awaiting_payment', 'awaiting_delivery', 'fund_due'].includes(key)) imOpenSaleCase(row.id, line);
+    else if (key === 'isolation') imOpenForm(row.kind, row.id);
+    else if (key === 'eggs') { if (row.state === 'waiting') imOpenKPIEdit(row.id); else hatchOpenForDam(row.id); }
+    else if (key === 'auction_over') openStatusModal(row.id, row.title, row.status);
+    else if (key === 'auction_today') { imSetField('auction-schedule-filter', 'all'); imSetField('auction-schedule-search', row.code || row.title); window.mobileAdminGo('auction-schedule'); }
+    else window.mobileAdminGo(key === 'food' ? 'im-food' : 'im-seed');
+  }
+});
+window.imTodayRefresh = todayList.refresh;
+window.imTodayBackup = status => { imBackupStatus = status; todayList.refresh(); }; // 備份頁讀到或存好備份時間
+todayList.refresh();
 
 // Sales workspace: viewing a case never writes to its record.
 window.imFilterSalesStage = key => {

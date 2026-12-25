@@ -4,10 +4,10 @@ const groupDefinitions = [
 
 function navGroup(node) {
   const page = (node.getAttribute('onclick') || '').match(/showPage\('([^']+)'/)?.[1];
-  if (['im-sales', 'im-consignment', 'auction-schedule'].includes(page) || node.dataset.snakeFilter === 'reserved' || (page === 'list' && !node.dataset.snakeFilter)) return 'common';
+  if (['im-dashboard', 'im-sales', 'im-consignment', 'auction-schedule'].includes(page) || node.dataset.snakeFilter === 'reserved' || (page === 'list' && !node.dataset.snakeFilter)) return 'common';
   if (node.dataset.snakeFilter || page === 'specials') return 'sales';
   if (['add', 'im-data-center', 'im-males', 'im-females', 'im-breeding', 'im-hatch', 'im-kpi', 'im-food'].includes(page)) return 'animals';
-  if (['im-dashboard', 'im-fund', 'im-profit', 'im-cost', 'im-traffic'].includes(page)) return 'finance';
+  if (['im-fund', 'im-profit', 'im-cost', 'im-traffic'].includes(page)) return 'finance';
   return 'tools';
 }
 

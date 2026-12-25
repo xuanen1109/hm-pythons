@@ -37,7 +37,8 @@ export function installBackupUI(db, afterRestore) {
   async function refreshStatus() {
     const line = byId('im-backup-last');
     try {
-      const { text, due } = lastBackupText(await readBackupStatus({ sdk, db }));
+      const saved = await readBackupStatus({ sdk, db }), { text, due } = lastBackupText(saved);
+      window.imTodayBackup?.(saved);
       line.textContent = text; line.dataset.due = due ? '1' : '';
     } catch (error) { line.textContent = '讀不到上次備份的時間：' + error.message; line.dataset.due = ''; }
   }

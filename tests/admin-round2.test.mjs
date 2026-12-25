@@ -35,7 +35,8 @@ test('出蛋登記存好後有捷徑：到銷售記錄／母蛇／公蛇清單�
   has(inv, /x\.dest === 'breeder' && x\.sex === 'F'\)\) links\.push\(\['im-females'/, '自留母蛇捷徑');
   has(inv, /x\.dest === 'breeder' && x\.sex === 'M'\)\) links\.push\(\['im-males'/, '自留公蛇捷徑');
   has(inv, /window\.hatchShowClutch = \(page, q\) => \{/, '捷徑的動作');
-  has(inv, /set\('im-q-sales', q\);\n\s*\['im-f-sales-status', 'im-f-sales-owner', 'im-f-sales-year'\]\.forEach\(id => set\(id, ''\)\);/, '銷售：帶好搜尋、清掉其他篩選');
+  has(inv, /if \(page === 'im-sales'\) imSetSalesFilter\(\{ q \}\);/, '銷售：用共用的篩選設定（T-0078 今天要處理也用它）');
+  has(inv, /imSetField\('im-q-sales', q\);\n\s*\['im-f-sales-status', 'im-f-sales-owner', 'im-f-sales-year'\]\.forEach\(id => imSetField\(id, ''\)\);/, '銷售：帶好搜尋、清掉其他篩選');
   has(inv, /window\.mobileAdminGo\(page\)/, '用原本的換頁流程（手機底部列也會跟著亮）');
   // 公／母清單的搜尋要找得到編號（自留的小蛇用 selfBreedId）
   const males = inv.match(/IM\.males\.filter\(r => \{\n\s*const txt = ([^\n]+)/)?.[1] || '';
