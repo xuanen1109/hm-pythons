@@ -12,6 +12,7 @@ import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, la
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { todayTW } from './tw-date.mjs'; // T-0077：台灣日期，凌晨不會變成前一天
+import { suggestSire } from './hatch-sire.mjs'; // T-0077：出蛋登記依交配紀錄帶入公蛇
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
 import { getApp } from "./firebase-bridge.mjs";
 
@@ -5591,6 +5592,82 @@ window.hatchParentSelectionChanged = (which) => {
     gene: opt?.dataset?.gene || '',
     code: opt?.dataset?.code || ''
   });
+  // T-0077：選了母蛇 → 照交配紀錄帶入公蛇；自己改了公蛇 → 之後換母蛇就不再幫忙換掉
+  if (which === 'sire') delete sel.dataset.autoSire;
+  hatchApplySireSuggestion(which === 'dam');
+};
+
+// T-0077：出蛋登記依交配紀錄帶入公蛇（規則在 hatch-sire.mjs：只在對得上唯一一隻時才帶）。
+// 提示寫在母蛇下面，因為是選了母蛇才帶的。
+function hatchSireHintEl() {
+  let el = document.getElementById('hatch-sire-hint');
+  if (el) return el;
+  const group = document.getElementById('hatch-dam')?.closest('.form-group');
+  if (!group) return null;
+  el = document.createElement('div');
+  el.id = 'hatch-sire-hint';
+  el.className = 'hatch-sire-hint';
+  el.setAttribute('aria-live', 'polite');
+  el.hidden = true;
+  group.appendChild(el);
+  return el;
+}
+function hatchFlashSire(sel) {
+  sel.classList.remove('hatch-filled');
+  void sel.offsetWidth;
+  sel.classList.add('hatch-filled');
+  setTimeout(() => sel.classList.remove('hatch-filled'), 2400);
+}
+// fill=true：剛選了母蛇，可以幫忙選公蛇；false：只更新提示（換日期、換所有人、選公蛇時）
+window.hatchApplySireSuggestion = (fill = false) => {
+  const hint = hatchSireHintEl();
+  const damSel = document.getElementById('hatch-dam');
+  const sireSel = document.getElementById('hatch-sire');
+  if (!hint || !damSel || !sireSel) return;
+  const say = (text, tone = '') => { hint.textContent = text; hint.dataset.tone = tone; hint.hidden = !text; };
+  // 公蛇是上次幫忙帶的、使用者沒自己改過（autoActive）：跟著交配紀錄換；自己選的不動
+  const auto = sireSel.dataset.autoSire || '';
+  const autoActive = !!auto && sireSel.value === auto;
+  if (auto && !autoActive) delete sireSel.dataset.autoSire;
+  const opt = damSel.options?.[damSel.selectedIndex];
+  const s = damSel.value && opt ? suggestSire({
+    dam: { _id: damSel.value, gene: opt.dataset.gene || '', owner: opt.dataset.owner || '' },
+    breeding: IM.breeding || [], males: IM.males || [], females: IM.females || [],
+    hatchDate: document.getElementById('hatch-date')?.value || '',
+  }) : { status: 'none' };
+  // 換了母蛇或出生日，原本幫忙帶的公蛇已經對不上：清掉，不留一個沒根據的選擇
+  if (autoActive && s.status !== 'one') {
+    sireSel.value = '';
+    delete sireSel.dataset.autoSire;
+  }
+  if (s.status === 'one') {
+    const id = String(s.male._id);
+    const name = s.male.gene + (s.male.owner ? `（${s.male.owner}）` : '');
+    const when = s.lastDate ? `最近一次 ${s.lastDate}，共 ${s.times} 次` : `共 ${s.times} 次`;
+    const listed = () => [...sireSel.options].some(o => o.value === id);
+    // 剛選母蛇而公蛇是空的、或公蛇是上次幫忙帶的，才幫忙選；使用者清空的不會在換日期時又被填回去
+    if (autoActive || (fill && !sireSel.value)) {
+      const ownerSel = document.getElementById('hatch-sire-owner');
+      if (!listed() && ownerSel && !ownerSel.disabled) { ownerSel.value = s.male.owner || ''; hatchRefreshParentOptions('sire'); }
+      if (listed()) {
+        sireSel.value = id;
+        sireSel.dataset.autoSire = id;
+        hatchFlashSire(sireSel);
+        return say(`🔗 公蛇已照交配紀錄帶入：${name}。${when}；不對可以在上面改`, 'ok');
+      }
+      sireSel.value = '';
+      delete sireSel.dataset.autoSire;
+      return say(`交配紀錄是跟 ${name} 配；牠是別人的公蛇，要選牠請把最上面的所有人改成「內部合作」`, 'warn');
+    }
+    if (!sireSel.value) return say(`交配紀錄是跟 ${name} 配。${when}`);
+    if (sireSel.value === id) return say(`${sireSel.dataset.autoSire === id ? '🔗 公蛇已照交配紀錄帶入' : '✓ 公蛇跟交配紀錄一樣'}：${name}。${when}`, 'ok');
+    return say(`⚠ 交配紀錄是跟 ${name} 配，跟上面選的公蛇不一樣，請再確認`, 'warn');
+  }
+  if (s.status === 'many') return say(`這段時間跟 ${s.genes.length} 隻公蛇配過：${s.genes.join('、')}。請在上面自己選`, 'warn');
+  if (s.status === 'dam-ambiguous') return say('有同名的母蛇，交配紀錄分不出是哪一隻，請在上面自己選公蛇');
+  if (s.status === 'male-ambiguous') return say(`交配紀錄的公蛇「${s.gene}」有同名的不只一隻，請在上面自己選`);
+  if (s.status === 'missing') return say(`交配紀錄的公蛇「${s.gene}」不在目前的公蛇清單（可能已賣出或封存），請在上面自己選`);
+  return say('');
 };
 
 
@@ -5673,13 +5750,8 @@ window.addEventListener('load', () => {
 });
 
 window.hatchRefreshParentOptions = (only = '') => {
-document.addEventListener('click', (e) => {
-  const hatchPage = document.getElementById('page-hatch') || document.getElementById('view-hatch');
-  if (hatchPage && hatchPage.contains(e.target)) {
-    hatchForceParentSelectUI();
-  }
-}, true);
-
+  // T-0077：拿掉這裡原本每次都加一個的 document 點擊監聽——它找的 page-hatch／view-hatch 不存在，
+  // 從來沒作用，只會越加越多（選單每次 focus 都會呼叫這裡）。
   const sireOwner = document.getElementById('hatch-sire-owner')?.value || '';
   const damOwner = document.getElementById('hatch-dam-owner')?.value || '';
   const sireSel = document.getElementById('hatch-sire');
@@ -5732,6 +5804,7 @@ document.addEventListener('click', (e) => {
     maleCount: filterOwner(malesSource, sireOwner).length,
     femaleCount: filterOwner(femalesSource, damOwner).length
   });
+  hatchApplySireSuggestion(false); // T-0077：選單重建後更新交配紀錄提示
 };
 
 window.hatchSyncArrivalDate = () => {
@@ -5765,6 +5838,7 @@ window.hatchUpdateCode = () => {
     else el.textContent = `${code}-01 ~ -${String(liveCount).padStart(2,'0')}`;
   }
   hatchGenRows();
+  hatchApplySireSuggestion(false); // T-0077：出生日改了，交配紀錄的範圍跟著變
 };
 
 window.hatchGenRows = () => {
@@ -5992,7 +6066,7 @@ window.showPage = (page, btn) => {
       if (dateEl && !dateEl.value) dateEl.value = today;
       if (arrivalEl && !arrivalEl.value) arrivalEl.value = dateEl?.value || today;
       try {
-        await imLoadBreedersFast(false);
+        await imLoadBreedingFast(false); // T-0077：公、母之外也載入交配紀錄，用來帶入公蛇
         hatchRefreshParentOptions();
       } catch (e) {
         console.error('[hatch] parent dropdown load failed', e);

@@ -1408,3 +1408,8 @@ html{scrollbar-gutter:stable}
 /* T-0077：出蛋登記存好後，到清單看這一胎的按鈕 */
 .hatch-clutch-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .hatch-clutch-links .action-btn{min-height:40px}
+/* T-0077：出蛋登記依交配紀錄帶入公蛇的提示（寫在母蛇下面），帶入時公蛇選單亮一下 */
+.hatch-sire-hint{margin-top:6px;padding:7px 10px;border-radius:6px;background:#faf5ee;font-size:12px;line-height:1.6;color:var(--brown)}
+.hatch-sire-hint[data-tone="ok"]{background:rgba(42,107,58,.08);color:#2a6b3a}
+.hatch-sire-hint[data-tone="warn"]{background:rgba(181,115,58,.12);color:#7a4a18}
+#hatch-sire.hatch-filled{box-shadow:0 0 0 3px rgba(42,107,58,.28);transition:box-shadow .3s ease}
