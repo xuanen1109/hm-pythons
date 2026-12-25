@@ -79,3 +79,43 @@ test('ScaleSwap 刊登包：顯示全部照片，一鍵存下（手機分享、�
   has(inv, /\(pointer: coarse\)/, '只有手機用分享面板，電腦直接下載');
   assert.equal(/📷 圖片（封面）/.test(inv), false, '舊的只有封面區塊要換掉');
 });
+
+test('ScaleSwap 已匯出標記同步：雲端的補到這台、這台新的傳上去、別台清除後舊標記拿掉', async () => {
+  const { cleanMarks, planExportSync, SS_EXPORTS_DOC } = await import('../admin-modules/scaleswap-sync.mjs');
+  assert.deepEqual(SS_EXPORTS_DOC, ['im_cost_params', 'scaleswap_exports'], '存在後台設定，不動蛇的資料');
+  assert.deepEqual(cleanMarks(['a', ' b ', '', null]), { a: '', b: '' }, '舊版只記代號也讀得到');
+  assert.deepEqual(cleanMarks({ a: '2026-12-25T01:00:00.000Z', b: 5, '': 'x' }), { a: '2026-12-25T01:00:00.000Z' });
+  // 手機標了 A、電腦標了 B → 合併成 A＋B，只上傳這台獨有的
+  let p = planExportSync({ A: '2026-12-25T01:00:00.000Z' }, { marks: { B: '2026-12-25T02:00:00.000Z' } });
+  assert.deepEqual(Object.keys(p.merged).sort(), ['A', 'B']);
+  assert.deepEqual(Object.keys(p.cloud).sort(), ['A', 'B']);
+  assert.equal(p.uploadCount, 1);
+  assert.equal(p.changed, true);
+  // 兩邊一樣 → 不用上傳、不用重畫
+  p = planExportSync({ A: 't1' }, { marks: { A: 't1' } });
+  assert.equal(p.uploadCount, 0);
+  assert.equal(p.changed, false);
+  // 別台 3 點清除過：這台 2 點標的、舊版不知道時間的都拿掉；4 點才標的留下並上傳
+  p = planExportSync({ old: '2026-12-25T02:00:00.000Z', legacy: '', fresh: '2026-12-25T04:00:00.000Z' },
+    { marks: {}, clearedAt: '2026-12-25T03:00:00.000Z' });
+  assert.deepEqual(Object.keys(p.merged), ['fresh']);
+  assert.deepEqual(Object.keys(p.cloud), ['fresh']);
+  assert.equal(p.changed, true);
+  // 雲端讀不到內容（第一次用）→ 這台的全部上傳
+  p = planExportSync(['x', 'y'], undefined);
+  assert.equal(p.uploadCount, 2);
+});
+
+test('ScaleSwap 已匯出同步接上頁面：開頁背景同步、匯出後上傳、清除兩邊一起清', () => {
+  const inv = read('../admin-modules/inventory.mjs');
+  const html = read('../admin.html');
+  has(inv, /import \{ SS_EXPORTS_DOC, cleanMarks, planExportSync \} from '\.\/scaleswap-sync\.mjs';/, '要載入同步規則');
+  has(inv, /inventorySDK\.runTransaction\(db2, async tx => \{\n    const snap = await tx\.get\(ssExportsRef\(\)\);/, '用交易先讀再寫，兩台同時匯出不會互蓋');
+  has(inv, /await ssMarkExported\(selected\.map\(ssSnakeKey\)\);/, '匯出後要標記並同步');
+  has(inv, /ssSyncInBackground\(\)\?\.then\(changed =>/, '打開 ScaleSwap 頁要背景同步');
+  has(inv, /await setDoc\(ssExportsRef\(\), \{ marks: \{\}, clearedAt: new Date\(\)\.toISOString\(\), updatedAt: serverTimestamp\(\) \}\);/, '清除要連雲端一起清');
+  assert.equal(/ssSaveExportedSet/.test(inv), false, '舊的只存這台的寫法要拿掉');
+  assert.equal(/已匯出標記只儲存在這台瀏覽器/.test(html), false, '說明要改成會同步');
+  has(html, /<span id="ss-sync-state"/, '連不上時要有提示的位置');
+  has(html, /<link rel="modulepreload" href="admin-modules\/scaleswap-sync\.mjs">/, '新模組要預載');
+});

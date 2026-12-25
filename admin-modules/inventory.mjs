@@ -7,6 +7,7 @@ import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
 import { askConfirm, showAlert } from './ui-dialog.mjs';
 import { withPrintBar } from './print-window.mjs';
 import { autoLabelTables } from './table-labels.mjs';
+import { SS_EXPORTS_DOC, cleanMarks, planExportSync } from './scaleswap-sync.mjs';
 import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN, labelCropRect, panCrop, zoomCrop, cropZoom } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
@@ -6057,18 +6058,56 @@ function ssIsBallPython(snake) {
   return species === 'ball_python' || species === '球蟒' || species === 'ball python' || species === 'ball-python' || species === 'ball-pythons';
 }
 
-function ssGetExportedSet() {
+// T-0076：「已匯出」標記手機和電腦同步（存在後台設定，不動蛇的資料）；這台也記一份，連不上時照樣能用。
+const SS_EXPORT_MARKS_KEY = 'hm_scaleswap_export_marks_v2';
+let ssSyncState = '', ssSyncedAt = 0, ssSyncPromise = null;
+function ssReadExportMarks() {
   try {
-    const raw = JSON.parse(localStorage.getItem(SS_EXPORTED_STORAGE_KEY) || '[]');
-    return new Set(Array.isArray(raw) ? raw.map(String) : []);
+    const v2 = localStorage.getItem(SS_EXPORT_MARKS_KEY);
+    if (v2 !== null) return cleanMarks(JSON.parse(v2));
+    return cleanMarks(JSON.parse(localStorage.getItem(SS_EXPORTED_STORAGE_KEY) || '[]')); // 舊版只記代號
   } catch (_) {
-    return new Set();
+    return {};
   }
 }
-
-function ssSaveExportedSet(set) {
-  localStorage.setItem(SS_EXPORTED_STORAGE_KEY, JSON.stringify([...set]));
+function ssWriteExportMarks(marks) {
+  localStorage.setItem(SS_EXPORT_MARKS_KEY, JSON.stringify(cleanMarks(marks)));
+  localStorage.removeItem(SS_EXPORTED_STORAGE_KEY);
 }
+function ssGetExportedSet() {
+  return new Set(Object.keys(ssReadExportMarks()));
+}
+const ssExportsRef = () => doc(db2, ...SS_EXPORTS_DOC);
+// 跟雲端對一次：雲端有的補到這台、這台新標的傳上去；回傳這台的標記有沒有變
+async function ssSyncExportMarks() {
+  const local = ssReadExportMarks();
+  const plan = await inventorySDK.runTransaction(db2, async tx => {
+    const snap = await tx.get(ssExportsRef());
+    const remote = snap.exists() ? (snap.data() || {}) : {};
+    const p = planExportSync(local, remote);
+    if (p.uploadCount) tx.set(ssExportsRef(), { marks: p.cloud, clearedAt: typeof remote.clearedAt === 'string' ? remote.clearedAt : '', updatedAt: serverTimestamp() });
+    return p;
+  });
+  ssWriteExportMarks(plan.merged);
+  return plan.changed;
+}
+// 打開 ScaleSwap 頁時在背景同步（20 秒內不重複）；不會丟出錯誤，失敗時記在 ssSyncState
+function ssSyncInBackground(force = false) {
+  if (ssSyncPromise || (!force && Date.now() - ssSyncedAt < 20000)) return ssSyncPromise;
+  ssSyncPromise = ssSyncExportMarks()
+    .then(changed => { ssSyncState = 'ok'; return changed; })
+    .catch(err => { console.warn('[ScaleSwap 已匯出同步]', err); ssSyncState = 'failed'; return false; })
+    .finally(() => { ssSyncedAt = Date.now(); ssSyncPromise = null; });
+  return ssSyncPromise;
+}
+async function ssMarkExported(keys) {
+  if (ssSyncPromise) await ssSyncPromise; // 等正在跑的同步做完，免得蓋掉剛標的
+  const marks = ssReadExportMarks(), now = new Date().toISOString();
+  keys.forEach(k => { if (k) marks[k] = now; });
+  ssWriteExportMarks(marks);
+  await ssSyncInBackground(true);
+}
+const SS_SYNC_FAILED_NOTE = '（現在連不上，標記先記在這台，下次打開會自動補同步）';
 
 function ssExtractYearStrict(birthStr) {
   if (!birthStr) return '';
@@ -6162,9 +6201,17 @@ window.ssClearSelection = () => {
 };
 
 window.ssClearExportedMarks = async () => {
-  if (!await askConfirm('要清除這台瀏覽器上的 ScaleSwap「已匯出」標記嗎？\n不會刪除任何蛇的資料。')) return;
-  localStorage.removeItem(SS_EXPORTED_STORAGE_KEY);
-  showToast('✅ 已清除 ScaleSwap 已匯出標記');
+  if (!await askConfirm('要清除 ScaleSwap 的「已匯出」標記嗎？\n手機和電腦會一起清掉，不會刪除任何蛇的資料。', { ok: '清除標記', cancel: '先不要' })) return;
+  if (ssSyncPromise) await ssSyncPromise; // 等正在跑的同步做完，免得把標記又寫回來
+  ssWriteExportMarks({});
+  try {
+    await setDoc(ssExportsRef(), { marks: {}, clearedAt: new Date().toISOString(), updatedAt: serverTimestamp() });
+    ssSyncState = 'ok'; ssSyncedAt = Date.now();
+    showToast('✅ 已清除 ScaleSwap 已匯出標記（手機和電腦都清掉了）');
+  } catch (err) {
+    console.warn('[ScaleSwap 清除標記]', err);
+    showToast('⚠️ 只清了這台，雲端沒清到：' + (err?.message || err));
+  }
   ssRender();
 };
 
@@ -6195,7 +6242,7 @@ window.ssExportSelectedCsv = async () => {
   const repeated = selected.filter(s => exported.has(ssSnakeKey(s)));
   if (repeated.length) {
     const names = repeated.slice(0, 8).map(s => s.code || s.nameZh || s.morph || '未命名').join('\n');
-    if (!await askConfirm(`⚠️ 你選的個體中有 ${repeated.length} 隻曾在這台瀏覽器匯出過：\n\n${names}${repeated.length > 8 ? '\n…' : ''}\n\n仍要再次匯出嗎？`)) return;
+    if (!await askConfirm(`⚠️ 你選的個體中有 ${repeated.length} 隻曾經匯出過：\n\n${names}${repeated.length > 8 ? '\n…' : ''}\n\n仍要再次匯出嗎？`)) return;
   }
 
   const rows = selected.map(ssCsvRowFromSnake);
@@ -6218,12 +6265,11 @@ window.ssExportSelectedCsv = async () => {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 
-  selected.forEach(s => exported.add(ssSnakeKey(s)));
-  ssSaveExportedSet(exported);
+  await ssMarkExported(selected.map(ssSnakeKey));
 
   const exportedCount = selected.length;
   ssSelectedIds.clear();
-  showToast(`✅ 已匯出 ${exportedCount} 隻 ScaleSwap CSV，並標記為已匯出`);
+  showToast(`✅ 已匯出 ${exportedCount} 隻 ScaleSwap CSV，並標記為已匯出${ssSyncState === 'failed' ? '（現在連不上，先記在這台）' : '（手機和電腦都看得到）'}`);
   ssRender();
 };
 
@@ -6247,6 +6293,12 @@ window.ssRender = () => {
   const search = (document.getElementById('ss-search')?.value || '').toLowerCase();
   const list = document.getElementById('ss-list');
   if (!list) return;
+  // T-0076：打開時在背景跟手機／電腦同步「已匯出」標記，有新的就重畫
+  const syncNote = document.getElementById('ss-sync-state');
+  if (syncNote) syncNote.textContent = ssSyncState === 'failed' ? SS_SYNC_FAILED_NOTE : '';
+  ssSyncInBackground()?.then(changed => {
+    if ((changed || ssSyncState === 'failed') && document.getElementById('page-scaleswap')?.classList.contains('active')) ssRender();
+  });
 
   // window.allSnakes 是 Module 1 暴露的全域變數
   const snakesData = window.allSnakes;

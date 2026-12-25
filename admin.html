@@ -24,6 +24,7 @@
 <link rel="modulepreload" href="admin-modules/save-conflict.mjs">
 <link rel="modulepreload" href="admin-modules/print-window.mjs">
 <link rel="modulepreload" href="admin-modules/table-labels.mjs">
+<link rel="modulepreload" href="admin-modules/scaleswap-sync.mjs">
 <link rel="modulepreload" href="admin-modules/photo-label.mjs">
 <link rel="modulepreload" href="admin-modules/admin-workspace.mjs">
 <link rel="modulepreload" href="admin-modules/backup-ui.mjs">
@@ -1553,7 +1554,7 @@
             1. <b>批次上傳：</b>勾選要上架的球蟒，再按「匯出已選 CSV」；只會匯出你勾選的個體<br>
             2. CSV 欄位完全依照 ScaleSwap 官方 Ball Python 範本；上傳後會先建立為 Coming Soon，再到 ScaleSwap 補照片並改成 Active<br>
             3. 仍可點擊個體「展開」，使用原本逐欄「📋 複製」方式刊登<br>
-            4. 匯出成功後，本瀏覽器會標記「已匯出」，再次匯出同一隻時會先提醒，降低重複上傳風險
+            4. 匯出成功後會標記「已匯出」，手機和電腦都看得到；再次匯出同一隻時會先提醒，降低重複上傳風險
           </div>
         </div>
 
@@ -1571,7 +1572,7 @@
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
             <div>
               <div style="font-size:13px;font-weight:700;color:var(--brown);margin-bottom:3px;">📦 ScaleSwap CSV 批次匯出</div>
-              <div style="font-size:11px;color:var(--muted);line-height:1.6;">僅球蟒可勾選；已匯出標記只儲存在這台瀏覽器，不會改動資料庫。</div>
+              <div style="font-size:11px;color:var(--muted);line-height:1.6;">僅球蟒可勾選；「已匯出」標記手機和電腦會同步（存在後台設定，不會改動蛇的資料）。<span id="ss-sync-state" style="color:#b0582a"></span></div>
             </div>
             <div id="ss-selected-count" style="font-size:12px;font-weight:700;color:var(--copper);">已選 0 隻</div>
           </div>
