@@ -9,19 +9,23 @@
 <link rel="stylesheet" href="./site-modules/brand-intro.css">
 <script src="./site-modules/brand-intro-boot.js"></script>
 <script type="module" src="./site-modules/brand-intro.mjs"></script>
-<meta name="description" content="hm.pythons 專注球蟒繁殖，提供多種基因色型的待售個體，歡迎瀯覽球蟒照片與詳情。">
+<meta name="description" content="hm.pythons 專注球蟒繁殖，提供多種基因色型的待售個體，歡迎瀏覽球蟒照片與詳情。">
+<script>
+// T-0078：搜尋引擎看的正式網址。首頁一個、每隻個體各一個，其他網域（hmpython.netlify.app）都算在 hmpythons.com
+(function(){var id=new URLSearchParams(location.search).get('snake'),link=document.createElement('link');link.rel='canonical';link.href='https://hmpythons.com/'+(id===null?'':'?snake='+encodeURIComponent(id));document.head.appendChild(link);})();
+</script>
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://hmpython.netlify.app/">
+<meta property="og:url" content="https://hmpythons.com/">
 <meta property="og:title" content="hm.pythons｜Taiwan Ball Python Breeder">
 <meta property="og:description" content="台灣高品質球蟒繁殖｜待售個體、競標專區">
-<meta property="og:image" content="https://hmpython.netlify.app/og-image.jpg">
+<meta property="og:image" content="https://hmpythons.com/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="zh_TW">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="hm.pythons｜Taiwan Ball Python Breeder">
 <meta name="twitter:description" content="台灣高品質球蟒繁殖｜待售個體、競標專區">
-<meta name="twitter:image" content="https://hmpython.netlify.app/og-image.jpg">
+<meta name="twitter:image" content="https://hmpythons.com/og-image.jpg">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -4696,6 +4700,15 @@ document.addEventListener('keydown', e => {
     const official = ['hmpythons.com','www.hmpythons.com','hmpython.netlify.app'].includes(location.hostname);
     return `${official ? 'https://hmpythons.com' : location.origin}/s/${encodeURIComponent(String(id))}`;
   }
+  // T-0078：給搜尋引擎的正式網址和說明跟著目前這一頁走；找不到的個體不要被收錄
+  const metaDescription = document.querySelector('meta[name="description"]'), homeDescription = metaDescription?.content || '';
+  function searchInfo(id = null, description = homeDescription, hidden = false) {
+    const link = document.querySelector('link[rel="canonical"]'), robots = document.querySelector('meta[name="robots"]');
+    if (link) link.href = 'https://hmpythons.com/' + (id === null ? '' : '?snake=' + encodeURIComponent(id));
+    if (metaDescription) metaDescription.content = description;
+    if (!hidden) robots?.remove();
+    else if (!robots) document.head.appendChild(Object.assign(document.createElement('meta'), { name:'robots', content:'noindex' }));
+  }
   function catalogURL(hash = '#species') {
     const next = new URL(location.href);
     next.searchParams.delete('snake');
@@ -4852,6 +4865,7 @@ document.addEventListener('keydown', e => {
       button.innerHTML='<span class="detail-no-photo">照片暫時無法載入</span>';
     },{once:true});
     document.title=`${v.name}｜${v.code}｜hm.pythons`;
+    searchInfo(v.id,[v.name,v.nameEn,species[s.species],plain(s.code) && `編號 ${v.code}`].filter(Boolean).join('，')+'。hm.pythons 的個體照片和詳情。');
   }
   function instantScroll(top) {
     const html=document.documentElement, old=html.style.scrollBehavior;
@@ -4863,7 +4877,7 @@ document.addEventListener('keydown', e => {
     if (id === null) {
       const wasActive=active;
       active=false; activeSnake=null; root.hidden=true;
-      document.body.classList.remove('snake-detail-open'); document.title=originalTitle;
+      document.body.classList.remove('snake-detail-open'); document.title=originalTitle; searchInfo();
       if (wasActive) {
         instantScroll(previousScroll);
         if (previousFocus?.isConnected) previousFocus.focus({preventScroll:true});
@@ -4882,7 +4896,7 @@ document.addEventListener('keydown', e => {
       const s=(window._allSnakes || []).find(item=>String(item.id)===id);
       activeSnake=isPublic(s) ? s : null;
       if (activeSnake) render(activeSnake);
-      else { document.title='找不到此個體｜hm.pythons'; statePage('找不到此個體','此個體目前未公開，或連結已失效。你可以返回列表查看其他個體。'); }
+      else { document.title='找不到此個體｜hm.pythons'; searchInfo(id,homeDescription,true); statePage('找不到此個體','此個體目前未公開，或連結已失效。你可以返回列表查看其他個體。'); }
     }
     if (options.focus) {
       instantScroll(0);
