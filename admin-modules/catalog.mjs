@@ -2,6 +2,7 @@ import * as reliabilitySDK from './firebase-bridge.mjs';
 import { IS_PREVIEW } from './environment.mjs';
 import { savePair, unlinkPair, updateTogether, runMarkdownRound, saveMarkdownSettings, saveQuickPrice, restoreOriginalPrices } from './reliability.mjs';
 import { readSaleQuote, saveCatalogSale, saleMoney, effectiveSalePrice } from './sale-pricing.mjs';
+import { AMOUNT_FIELDS, hasPublicAmounts, realCost, moveAmounts, saveAmounts, readAmounts, amountsText } from './private-amounts.mjs';
 import { websiteStateToken, isWebsiteStateConflict } from './website-projection.mjs';
 import { planEditConflict, resolveEditConflict, describeStateChanges, websiteStateChanges, parseWebsiteStateToken, formatStateValue } from './save-conflict.mjs';
 import { askConfirm, showAlert, askChoices } from './ui-dialog.mjs';
@@ -655,6 +656,20 @@ function snakeShowAllListNow(){
   renderSnakes();
 }
 
+// T-0079：官網個體誰都讀得到。舊分頁或還原舊備份又把成本、成交價寫回來的話，打開後台就搬走
+let amountsMoving = false;
+async function moveLeftoverAmounts() {
+  const ids = allSnakes.filter(hasPublicAmounts).map(s => String(s.id));
+  if (!ids.length || amountsMoving) return;
+  amountsMoving = true;
+  try {
+    const moved = await moveAmounts({ sdk: reliabilitySDK, db, ids });
+    for (const s of allSnakes) if (ids.includes(String(s.id))) AMOUNT_FIELDS.forEach(key => delete s[key]);
+    if (moved.length) window.showToast(`✅ 已把 ${moved.length} 隻的成本或成交價移到只有後台看得到的地方`);
+  } catch (error) { console.warn('[amounts] move failed', error); }
+  finally { amountsMoving = false; }
+}
+
 let SNAKES_LOAD_PROMISE = null;
 let SNAKES_LAST_LOAD = 0;
 const SNAKES_CACHE_MS = 15000;
@@ -688,6 +703,7 @@ async function loadSnakes(force=false) {
     x.id !== 'site_home_image'
   );
   window.allSnakes = allSnakes;
+  moveLeftoverAmounts(); // 不等它，畫面先出來
   await maybeRunAutoMarkdown();
 
   // fallback：若舊版只留下公母個體上的 partner 欄位，也把它還原成繁殖組。
@@ -1315,9 +1331,10 @@ window.exportSaleTextNoPrice = async () => {
     const existingCodes = new Set(existing.docs.map(d => d.data().code));
 
     let imported = 0, skipped = 0;
-    for (const s of previewData) {
+    for (const { cost, ...s } of previewData) {
       if (existingCodes.has(s.code)) { skipped++; continue; }
-      await addDoc(collection(db, 'snakes'), { ...s, createdAt: serverTimestamp() });
+      const ref = await addDoc(collection(db, 'snakes'), { ...s, createdAt: serverTimestamp() });
+      if (realCost(cost)) await saveAmounts({ sdk: reliabilitySDK, db, snakeId: ref.id, patch: { code: s.code, cost } }); // 進貨成本只放後台
       imported++;
     }
 
@@ -1611,7 +1628,7 @@ async function confirmCatalogSale(id, patch) {
     ? '已有確認的成交紀錄，本次沿用該金額；如需更正，請到銷售紀錄修改。'
     : quote.needsManual ? '此個體屬於繁殖組，請填寫分配給此個體的實際成交價，勿重複填入整組總價。'
     : quote.linked ? '可修改為實際成交金額。確認後同步銷售紀錄，稍後結案仍沿用此價。'
-    : '此個體尚未連結銷售案件，本次先保存個體成交價，不會自動新增案件。';
+    : '此個體尚未連結銷售案件，不會自動新增案件。成交價只存在後台，之後按這隻的「編輯」就看得到。';
   error.textContent = '';
   overlay.classList.add('show');
   input.focus();
@@ -2001,7 +2018,21 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
     renderEditTags();
     editFormOpened = readEditStateForm();
     document.getElementById('edit-modal-overlay').classList.add('show');
+    showPrivateAmounts(snake);
   };
+
+  // 有銷售紀錄的看銷售紀錄就好；沒有的，在這裡顯示存在後台的成本和成交價
+  async function showPrivateAmounts(snake) {
+    const box = document.getElementById('edit-private-amounts');
+    box.hidden = true;
+    if (snake.imSaleId) return;
+    try {
+      const text = amountsText(await readAmounts({ sdk: reliabilitySDK, db, snakeId: String(snake.id) }));
+      if (editingSnakeId !== snake.id || !text) return; // 等資料的時候可能已經換一隻
+      box.textContent = `🔒 只有後台看得到：${text}`;
+      box.hidden = false;
+    } catch (error) { console.warn('[amounts] read failed', error); }
+  }
 
   // T-0076：表單上跟「官網狀態或價格」有關的欄位。
   const EDIT_STATE_INPUTS = { status: 'edit-status', price: 'edit-price', specialPrice: 'edit-special-price',

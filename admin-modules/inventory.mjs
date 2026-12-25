@@ -3851,7 +3851,6 @@ function imBuildWebsiteProjection(r,existing={},settings={}){
     nameZh, nameEn:(r.gene||'')+sexEn,
     tags:(r.gene||'').split(' ').filter(t=>t.length>1&&t.length<30),
     price:basePrice, specialPrice:special,
-    ...(r.salePriceCapturedAt ? { soldPrice: r.price } : {}),
     status:(publicStatus==='ready'||!visible)?'ready':publicStatus, publicVisible:publicStatus==='ready'?false:!!visible, publicStatus,
     auctionUrl:settings.auctionUrl!==undefined?settings.auctionUrl:(existing.auctionUrl||''),
     auctionEnd:settings.auctionEnd!==undefined?settings.auctionEnd:(existing.auctionEnd||''),

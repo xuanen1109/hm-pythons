@@ -20,6 +20,7 @@
 <link rel="modulepreload" href="admin-modules/offline-store.mjs">
 <link rel="modulepreload" href="admin-modules/reliability.mjs">
 <link rel="modulepreload" href="admin-modules/sale-pricing.mjs">
+<link rel="modulepreload" href="admin-modules/private-amounts.mjs">
 <link rel="modulepreload" href="admin-modules/website-projection.mjs">
 <link rel="modulepreload" href="admin-modules/ui-dialog.mjs">
 <link rel="modulepreload" href="admin-modules/save-conflict.mjs">
@@ -2108,6 +2109,7 @@ function normalizeSnakeSex(snake) {
   <div class="modal" style="width:520px;max-height:90vh;overflow-y:auto;">
     <div class="modal-title">編輯個體</div>
     <div id="edit-data-center-note" style="display:none;margin-bottom:12px;padding:9px 11px;background:#f7f2e9;border:1px solid rgba(181,115,58,.22);border-radius:7px;font-size:10px;line-height:1.6;color:var(--muted)">🔒 這筆由資料中心管理。個體主資料與原價不可在官網編輯器修改；請回資料中心／銷售紀錄修改。中文名稱、體重與是否接受冷凍可在這裡修改，並同步到銷售紀錄及資料中心；也可直接生成標籤圖。</div>
+    <div id="edit-private-amounts" hidden style="margin-bottom:12px;padding:9px 11px;background:#f7f2e9;border:1px solid rgba(181,115,58,.22);border-radius:7px;font-size:12px;line-height:1.6;color:var(--brown)"></div>
     <div style="margin-bottom:16px;">
       <label class="form-label">照片／標籤圖</label>
       <div id="edit-label-generator-entry" onclick="openEditLabelGenerator()" style="border:2px dashed rgba(181,115,58,0.3);border-radius:8px;padding:16px;text-align:center;cursor:pointer;background:var(--cream);margin-bottom:12px;">

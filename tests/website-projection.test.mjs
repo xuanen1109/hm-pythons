@@ -37,7 +37,7 @@ test('older tab mirror sync cannot revive a sold snake or replace its actual sel
   await x.sync({}, staleSale);
   const snake = await x.snake(), sale = await x.sale();
   assert.equal(snake.status, 'sold'); assert.equal(snake.publicStatus, 'sold');
-  assert.equal(snake.soldPrice, 1400); assert.equal(sale.price, 1400);
+  assert.equal(snake.soldPrice, undefined); assert.equal(sale.price, 1400);
   assert.equal(sale.fund, 90); assert.equal(snake.price, 'NT$2,000'); assert.equal(snake.specialPrice, '1500');
 });
 

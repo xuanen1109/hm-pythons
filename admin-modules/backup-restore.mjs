@@ -3,7 +3,7 @@ export const BACKUP_COLLECTIONS = ['im_males', 'im_females', 'im_sales', 'im_bre
 export const COLLECTION_LABELS = { im_sales: '銷售紀錄', im_females: '母蛇', im_males: '公蛇', snakes: '官網個體', im_breeding: '交配紀錄',
   im_food_rows: '鼠量規格', im_food_params: '鼠量參數', im_cost_params: '後台設定', visitors: '訪客統計' };
 const SETTING_LABELS = { auto_markdown: '自動降價', consignment_management: '寄賣／展示', import_management: '進口管理', trade_management: '進出口管理',
-  fabulous_selection: 'FABULOUS 選貨', scaleswap_exports: 'ScaleSwap 已匯出標記' };
+  fabulous_selection: 'FABULOUS 選貨', scaleswap_exports: 'ScaleSwap 已匯出標記', snake_amounts: '個體的進貨成本和成交價' };
 // 最後一次備份的時間，手機和電腦共用。這份不放進備份檔，還原時也不會被舊的蓋掉。
 export const BACKUP_STATUS_DOC = ['im_cost_params', 'backup_status'];
 export const BACKUP_REMIND_DAYS = 14;
