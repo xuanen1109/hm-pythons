@@ -11,10 +11,26 @@ function navGroup(node) {
   return 'tools';
 }
 
+// 視窗關掉時，瀏覽器會記住裡面捲到哪裡；下次打開（就算換一隻）會停在同一個位置，最上面的內容看不到。
+// 每次打開都從最上面開始。打開後才跳到某一欄的流程不受影響；開著的時候重畫內容也不會動到捲軸。
+const isWindowOpen = overlay => !overlay.hidden && (overlay.classList.contains('show') || overlay.classList.contains('sales-case-overlay'));
+export function openWindowsFromTop(root = document) {
+  if (typeof MutationObserver !== 'function') return;
+  for (const overlay of root.querySelectorAll('.modal-overlay, .im-modal-overlay, .sales-case-overlay')) {
+    let open = isWindowOpen(overlay);
+    new MutationObserver(() => {
+      const now = isWindowOpen(overlay);
+      if (now && !open) overlay.firstElementChild.scrollTop = 0;
+      open = now;
+    }).observe(overlay, { attributes: true, attributeFilter: ['class', 'hidden'] });
+  }
+}
+
 export function setupAdminWorkspace() {
   const sidebar = document.getElementById('sidebar');
   if (!sidebar || sidebar.dataset.organized) return;
   sidebar.dataset.organized = 'true';
+  openWindowsFromTop();
   const banner = document.getElementById('admin-environment-banner');
   if (banner) {
     const offset = () => {
