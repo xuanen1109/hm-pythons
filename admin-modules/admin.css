@@ -1413,3 +1413,23 @@ html{scrollbar-gutter:stable}
 .hatch-sire-hint[data-tone="ok"]{background:rgba(42,107,58,.08);color:#2a6b3a}
 .hatch-sire-hint[data-tone="warn"]{background:rgba(181,115,58,.12);color:#7a4a18}
 #hatch-sire.hatch-filled{box-shadow:0 0 0 3px rgba(42,107,58,.28);transition:box-shadow .3s ease}
+/* T-0078：備份與還原 */
+.backup-title{font-size:15px;font-weight:700;color:var(--brown);margin-bottom:6px}
+.backup-last{font-size:13px;line-height:1.7;margin-bottom:12px;color:var(--text)}
+.backup-last[data-due="1"]{padding:9px 12px;border-radius:6px;background:rgba(181,115,58,.12);color:#7a4a18}
+.backup-note{font-size:12px;line-height:1.75;color:var(--muted);margin:10px 0}
+ol.backup-note{padding-left:20px}
+.backup-block{margin-top:24px;padding-top:20px;border-top:1px solid rgba(181,115,58,.15)}
+#im-seed-status{margin:12px 0;padding:10px 12px;border-radius:6px;background:#faf5ee;font-size:13px;line-height:1.7}
+.restore-tools{display:flex;gap:8px;margin:10px 0}
+.restore-list{max-height:min(420px,60vh);overflow:auto;margin-bottom:12px;border:1px solid rgba(181,115,58,.18);border-radius:6px;font-size:13px}
+.restore-head{position:sticky;top:0;padding:7px 12px;background:var(--cream);font-size:12px;font-weight:700;color:var(--brown)}
+.restore-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-top:1px solid rgba(181,115,58,.1);cursor:pointer}
+.restore-row input{flex:none;width:18px;height:18px;margin-top:1px}
+.restore-row span{min-width:0}
+.restore-row b{display:block;font-weight:500;color:var(--brown);overflow-wrap:anywhere}
+.restore-row small{display:block;margin-top:2px;font-size:11px;color:var(--muted)}
+.restore-row small.warn{color:#a33a1a}
+.restore-all{margin-top:20px;font-size:13px}
+.restore-all summary{padding:8px 0;cursor:pointer;color:var(--muted)}
+.restore-confirm{display:block;margin:14px 0;font-size:13px}

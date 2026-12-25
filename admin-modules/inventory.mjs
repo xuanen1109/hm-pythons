@@ -4059,7 +4059,7 @@ window.imDoDeleteFood = async (id) => {
 };
 
 // Backups are selected explicitly from a local file; no private seed data is shipped.
-installBackupUI(db2, async () => { await imLoadSalesFast(true); await loadSnakes(true); });
+installBackupUI(db2, async () => { await imLoadAll(); await loadSnakes(true); });
 
 window.imFillMissingFood = async () => {
   const TEMPLATES = [

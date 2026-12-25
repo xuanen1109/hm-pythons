@@ -163,7 +163,7 @@
         <button class="sidebar-btn" onclick="showPage('im-food', this); imRenderFood()">
           <span class="sidebar-icon">🐭</span> 鼠量庫存
         </button>
-        <button class="sidebar-btn" onclick="showPage('im-seed', this)">
+        <button class="sidebar-btn" onclick="showPage('im-seed', this); imRefreshBackupStatus()">
           <span class="sidebar-icon">🔄</span> 備份與還原
         </button>
         <button class="sidebar-btn" onclick="showPage('im-hatch', this)">
@@ -1522,16 +1522,42 @@
       <!-- IM: SEED -->
       <div class="page" id="page-im-seed">
         <div class="page-title">備份與還原</div>
-        <div class="page-sub">先保存目前資料，再以原文件ID合併匯入JSON；不會刪除備份以外的資料。</div>
+        <div class="page-sub">下載一份全部資料存起來；資料不見的時候，從備份檔挑要補回的。</div>
         <div class="form-card" style="max-width:720px">
-          <p style="font-size:13px;line-height:1.8">每次上限400筆，較大的備份請按集合分檔。資料含私人紀錄，請自行妥善保存；檔案不會上傳到其他服務。</p>
-          <label class="form-label" for="im-restore-file">1. 選擇JSON備份（只檢查，不會立即寫入）</label>
-          <input id="im-restore-file" type="file" accept=".json,application/json" style="margin:10px 0 16px;display:block">
-          <button type="button" id="im-export-backup" class="submit-btn">2. 下載目前資料備份</button>
-          <label style="display:block;margin:16px 0;font-size:13px"><input id="im-backup-confirmed" type="checkbox"> 我已確認目前資料備份下載成功，並保存好檔案</label>
-          <div id="im-seed-progress" style="display:none;margin:12px 0"><div id="im-seed-status" role="status" style="font-size:13px;line-height:1.8"></div></div>
-          <div id="im-seed-result" style="display:none"></div>
-          <button type="button" class="submit-btn" id="im-seed-btn" disabled onclick="imRunSeed()">3. 確認合併還原</button>
+          <div class="backup-title">下載備份</div>
+          <p class="backup-last" id="im-backup-last" role="status">正在看上次備份的時間…</p>
+          <button type="button" id="im-export-backup" class="submit-btn">下載備份</button>
+          <p class="backup-note">裡面有客人和價錢這些私人資料，請存在自己的手機、電腦或雲端硬碟，不要傳給別人。照片不在檔案裡，只記照片的網址。</p>
+
+          <div class="backup-block">
+            <div class="backup-title">從備份檔補回</div>
+            <p class="backup-note">選檔案只會先比對，不會馬上改資料。</p>
+            <label class="form-label" for="im-restore-file">選擇備份檔（.json）</label>
+            <input id="im-restore-file" type="file" accept=".json,application/json" style="margin:6px 0 12px;display:block;max-width:100%">
+          </div>
+          <div id="im-seed-progress" hidden><div id="im-seed-status" role="status"></div></div>
+
+          <div id="im-restore-missing" hidden>
+            <input class="form-input" id="im-restore-search" type="search" placeholder="搜尋編號、名字、所有人…" aria-label="搜尋備份裡的資料">
+            <div class="restore-tools">
+              <button type="button" class="action-btn" id="im-restore-pick-all">全選</button>
+              <button type="button" class="action-btn" id="im-restore-pick-none">全部取消</button>
+            </div>
+            <div id="im-restore-list" class="restore-list"></div>
+            <button type="button" class="submit-btn" id="im-restore-missing-btn" disabled>先勾選要補回的資料</button>
+          </div>
+
+          <details id="im-restore-all" class="restore-all" hidden>
+            <summary>進階：整批蓋回備份那時候的樣子</summary>
+            <p class="backup-note" id="im-restore-all-note"></p>
+            <ol class="backup-note">
+              <li>先存一份現在的資料，蓋錯了還救得回來。</li>
+              <li>確認檔案存好了，再勾下面這格。</li>
+            </ol>
+            <button type="button" id="im-restore-safety" class="action-btn" style="padding:9px 16px;font-size:13px">先下載現在的資料</button>
+            <label class="restore-confirm"><input id="im-backup-confirmed" type="checkbox"> 現在的資料已經下載並存好了</label>
+            <button type="button" class="submit-btn" id="im-seed-btn" disabled onclick="imRunSeed()">整批蓋回</button>
+          </details>
 
           <div style="margin-top:24px;padding-top:20px;border-top:1px solid rgba(181,115,58,0.15)">
             <div style="font-weight:600;color:var(--brown);margin-bottom:6px;font-size:13px">🐭 補齊鼠種規格</div>
