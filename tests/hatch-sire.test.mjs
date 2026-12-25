@@ -61,15 +61,24 @@ test('同一個所有人有兩隻同名母蛇：分不出來，不帶', () => {
   assert.equal(s.status, 'dam-ambiguous');
 });
 
-test('不同所有人有同名母蛇：有寫母蛇所有人的紀錄才算，舊紀錄（沒寫）不算', () => {
+test('不同所有人有同名母蛇：有寫母蛇所有人看那欄；8/19 以前的舊紀錄看「所有人」（內部合作、沒寫的不算）', () => {
   const mojave = females[1]; // 宣恩的 Mojave；有剛也有一隻 Mojave
   const mine = { male: 'Clown', female: 'Mojave', femaleOwner: '宣恩', date: '2026-05-01' };
   const theirs = { male: 'Pinstripe', female: 'Mojave', femaleOwner: '有剛', date: '2026-05-02' };
-  const legacy = { male: 'Pinstripe', female: 'Mojave', date: '2026-05-03' };
-  const s = suggestSire({ dam: mojave, breeding: [mine, theirs, legacy], males, females, hatchDate: '2026-12-25' });
+  const oldTheirs = { male: 'Pinstripe', female: 'Mojave', owner: '有剛', date: '2026-05-03' };
+  const s = suggestSire({ dam: mojave, breeding: [mine, theirs, oldTheirs], males, females, hatchDate: '2026-12-25' });
   assert.equal(s.status, 'one');
   assert.equal(s.male._id, 'm1');
-  assert.equal(suggestSire({ dam: mojave, breeding: [legacy], males, females, hatchDate: '2026-12-25' }).status, 'none');
+  assert.equal(s.times, 1, '有剛那兩筆不算');
+  // 舊紀錄所有人是宣恩 → 算宣恩那隻
+  const oldMine = { male: 'Pinstripe', female: 'Mojave', owner: '宣恩', date: '2026-05-04' };
+  const s2 = suggestSire({ dam: mojave, breeding: [oldMine, oldTheirs], males, females, hatchDate: '2026-12-25' });
+  assert.equal(s2.status, 'one');
+  assert.equal(s2.male._id, 'm2');
+  // 舊紀錄沒寫所有人、或寫內部合作卻沒寫母蛇所有人：分不出來，不算
+  const noOwner = { male: 'Pinstripe', female: 'Mojave', date: '2026-05-03' };
+  const collab = { male: 'Pinstripe', female: 'Mojave', owner: '內部合作', date: '2026-05-03' };
+  assert.equal(suggestSire({ dam: mojave, breeding: [noOwner, collab], males, females, hatchDate: '2026-12-25' }).status, 'none');
 });
 
 test('公蛇有同名的：紀錄有寫公蛇所有人就分得出來，沒寫就不帶', () => {
@@ -78,10 +87,24 @@ test('公蛇有同名的：紀錄有寫公蛇所有人就分得出來，沒寫�
   assert.equal(s1.male._id, 'm4');
   const s2 = suggestSire({ dam, breeding: [rec('Enchi', '2026-05-01')], males, females, hatchDate: '2026-12-25' });
   assert.deepEqual(s2, { status: 'male-ambiguous', gene: 'Enchi' });
+  // 舊紀錄沒寫公蛇所有人：同名公蛇用紀錄的「所有人」分
+  const s4 = suggestSire({ dam, breeding: [rec('Enchi', '2026-05-01', { owner: '有剛' })], males, females, hatchDate: '2026-12-25' });
+  assert.equal(s4.status, 'one');
+  assert.equal(s4.male._id, 'm4');
+  // 名字只有一隻公蛇：不管舊紀錄寫誰是所有人，都是同一隻，不會變成「配過兩隻」
+  const s5 = suggestSire({ dam, breeding: [rec('Clown', '2026-05-01', { owner: '宣恩' }), rec('Clown', '2026-06-01', { owner: '有剛' })], males, females, hatchDate: '2026-12-25' });
+  assert.equal(s5.status, 'one');
+  assert.equal(s5.male._id, 'm1');
+  assert.equal(s5.times, 2);
   // 同一個基因寫了兩個不同所有人 = 兩隻不同的公蛇
   const s3 = suggestSire({ dam, breeding: [rec('Enchi', '2026-05-01', { maleOwner: '宣恩' }), rec('Enchi', '2026-06-01', { maleOwner: '有剛' })], males, females, hatchDate: '2026-12-25' });
   assert.equal(s3.status, 'many');
   assert.deepEqual(s3.genes.sort(), ['Enchi（宣恩）', 'Enchi（有剛）']);
+  // 新紀錄寫公蛇所有人宣恩、舊紀錄所有人有剛，兩人都有 Enchi：是兩隻，不能當成同一隻
+  const s6 = suggestSire({ dam, breeding: [rec('Enchi', '2026-05-01', { maleOwner: '宣恩' }), rec('Enchi', '2026-06-01', { owner: '有剛' })], males, females, hatchDate: '2026-12-25' });
+  assert.deepEqual(s6, { status: 'many', genes: ['Enchi（有剛）', 'Enchi（宣恩）'] });
+  // 舊紀錄寫內部合作、又沒寫公蛇所有人：同名的分不出來，不帶
+  assert.equal(suggestSire({ dam, breeding: [rec('Enchi', '2026-05-01', { owner: '內部合作' })], males, females, hatchDate: '2026-12-25' }).status, 'male-ambiguous');
 });
 
 test('公蛇已經不在清單：提示、不帶；沒有交配紀錄或沒選母蛇：什麼都不說', () => {
