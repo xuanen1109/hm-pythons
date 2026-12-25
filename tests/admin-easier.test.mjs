@@ -119,3 +119,45 @@ test('ScaleSwap 已匯出同步接上頁面：開頁背景同步、匯出後上�
   has(html, /<span id="ss-sync-state"/, '連不上時要有提示的位置');
   has(html, /<link rel="modulepreload" href="admin-modules\/scaleswap-sync\.mjs">/, '新模組要預載');
 });
+
+test('「生成標籤圖」存的原圖：只有跟現在的標籤圖對得上才算數', async () => {
+  const { labelSourceFor } = await import('../admin-modules/photo-label.mjs');
+  const saved = { url: 'https://x/label.jpg', src: 'https://x/orig.jpg', strip: 'rgb(1,2,3)', logo: 'gray', text: 'auto', code: 'HM-1', gene: 'Normal Female' };
+  assert.deepEqual(labelSourceFor('https://x/label.jpg', saved),
+    { url: 'https://x/label.jpg', src: 'https://x/orig.jpg', strip: 'rgb(1,2,3)', logo: 'gray', text: 'auto', crop: null, code: 'HM-1', gene: 'Normal Female', plain: false });
+  assert.equal(labelSourceFor('https://x/other.jpg', saved), null, '標籤圖換過了，舊的原圖紀錄不算');
+  assert.equal(labelSourceFor('https://x/label.jpg', { ...saved, src: '' }), null, '沒有原圖不算');
+  assert.equal(labelSourceFor('', saved), null);
+  assert.equal(labelSourceFor('https://x/label.jpg', null), null);
+  assert.equal(labelSourceFor('https://x/orig.jpg', { ...saved, url: 'https://x/orig.jpg', plain: true }).plain, true, '改回原圖的也認得');
+});
+
+test('「生成標籤圖」跟新的一樣：logo 預設自動、原圖一起存、可以重做或改回原圖', () => {
+  const inv = read('../admin-modules/inventory.mjs');
+  has(inv, /<input type="radio" name="label-logo" value="auto" checked onchange="labelRedraw\(\)">/, 'logo 預設自動');
+  assert.equal(/name="label-logo" value="black" checked/.test(inv), false, '黑色不再是預設');
+  has(inv, /logo: document\.querySelector\('input\[name="label-logo"\]:checked'\)\?\.value \|\| 'auto',/, '沒選時當自動');
+  has(inv, /_labelSrc = \{ file, url: '' \}; _labelLoadToken\+\+;/, '換新照片時記住原圖檔');
+  has(inv, /srcFile\?imUploadToCloudinary\(srcFile\)/, '存檔時原圖也上傳');
+  has(inv, /updateDoc\(doc\(db2,COL\.sales,saleDocId\),\{labelImageUrl:url,labelSource:source,labelUpdatedAt:stamp\}\)/, '銷售紀錄記下原圖');
+  has(inv, /\{labelImageUrl:url,labelSource:source,labelUpdatedAt:serverTimestamp\(\)\}/, '種蛇主檔記下原圖');
+  has(inv, /imgUrl:url,labelImageUrl:url,labelUpdatedAt:stamp,updatedAt:serverTimestamp\(\)\n    \}\);/, '公開的官網個體不寫原圖');
+  has(inv, /if \(_lc\.source\) labelLoadStoredSource\(_lc\.source\);/, '打開時原圖有存就直接載入');
+  has(inv, /window\.labelRevertToOriginal = async \(saleDocId, code\) =>/, '要有改回原圖');
+  has(inv, /labelPersist\(saleDocId,code,cur\.source\.src,\{\.\.\.cur\.source,url:cur\.source\.src,plain:true\}\)/, '改回原圖走同一條存檔路');
+  has(inv, /window\._imLabelImageUrl = r\.labelSource\?\.plain && r\.labelSource\.url === r\.labelImageUrl \? '' :/, '照片格不把改回的原圖當標籤圖');
+});
+
+test('照片格認得「生成標籤圖」那張：可以改回原圖、套用，存檔時官網封面跟著換', () => {
+  const inv = read('../admin-modules/inventory.mjs');
+  has(inv, /const madeLabel = labelSourceFor\(r\.labelImageUrl, r\.labelSource\);/, '打開表單時認得有存原圖的那張');
+  has(inv, /window\._imPhotoLabels\.push\(\{ url, src, strip, logo, text, crop, code, gene \}\);/, '當成照片格的標籤圖');
+  has(inv, /imMakerChainMoved\(url, newUrl, null\);/, '套用時跟著記');
+  has(inv, /imMakerChainMoved\(url, entry\.src, entry\);/, '改回原圖時跟著記');
+  has(inv, /imMakerChainMoved\(e\.url, url, null\);/, '存檔前自動重做也跟著記');
+  assert.equal((inv.match(/photoLabels:keepLabelsFor\(window\._imPhotos, window\._imPhotoLabels\), \.\.\.imMakerLabelPatch\(\),/g) || []).length, 2, '公蛇、母蛇存檔都要換官網封面');
+  has(inv, /typeof master\.labelImageUrl==='string'\?\{labelImageUrl:master\.labelImageUrl,labelSource:master\.labelSource\|\|null\}:\{\}/, '同步官網時快取的封面也換');
+  has(inv, /inventorySDK\.runTransaction\(db2,async tx=>\{\s+const cur=\(await tx\.get\(ref\)\)\.data\(\)\|\|\{\};/, '換主檔照片格裡的舊標籤圖要用交易');
+  has(inv, /if\(own&&own!==master\) Object\.assign\(own,/, '公／母蛇表單的記憶體資料也更新');
+  has(inv, /const keepSrc=!String\(saleDocId\|\|''\)\.startsWith\('site:'\)\|\|!!imDcMasterByCode\(code\|\|''\);/, '官網個體沒有主檔時不白傳原圖');
+});

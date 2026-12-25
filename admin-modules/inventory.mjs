@@ -8,7 +8,7 @@ import { askConfirm, showAlert } from './ui-dialog.mjs';
 import { withPrintBar } from './print-window.mjs';
 import { autoLabelTables } from './table-labels.mjs';
 import { SS_EXPORTS_DOC, cleanMarks, planExportSync } from './scaleswap-sync.mjs';
-import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN, labelCropRect, panCrop, zoomCrop, cropZoom } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
+import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN, labelCropRect, panCrop, zoomCrop, cropZoom, labelSourceFor } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
@@ -49,7 +49,7 @@ const IM_SECTION_CACHE_MS = 20000;
 // ── DATA CENTER COMPATIBILITY LAYER / LOAD ALL ─────────────
 function imDcCodeOf(r){ return String(r?.code || r?.saleId || r?.selfBreedId || '').trim(); }
 function imDcMergeMissing(master, src){
-  const keys=['owner','species','gene','nameZh','sex','birth','year','arrivalDate','cost','source','status','sireA','damB','sireId','damId','sireOwner','damOwner','frozen','nature','weight','note','photos','imgUrl','labelImageUrl','labelUpdatedAt','eggRecords','totalEggs','deadFetus','pairPri','pairAlt','pairCount'];
+  const keys=['owner','species','gene','nameZh','sex','birth','year','arrivalDate','cost','source','status','sireA','damB','sireId','damId','sireOwner','damOwner','frozen','nature','weight','note','photos','imgUrl','labelImageUrl','labelUpdatedAt','labelSource','eggRecords','totalEggs','deadFetus','pairPri','pairAlt','pairCount'];
   keys.forEach(k=>{
     const empty = master[k]===undefined || master[k]===null || master[k]==='' || (Array.isArray(master[k])&&master[k].length===0);
     if(empty && src[k]!==undefined && src[k]!==null && src[k]!=='') master[k]=src[k];
@@ -619,7 +619,7 @@ window.imRenderDataCenter=()=>{
       <td>${a.owner?ownerSpan(a.owner):'—'}</td>
       <td>${esc(a.birth||a.year||'—')}</td>
       <td style="font-size:10px;color:var(--muted)">${esc(a.source||'—')}</td>
-      <td>${a.labelImageUrl?`<a href="${esc(a.labelImageUrl)}" target="_blank" title="查看已存標籤圖"><img loading="lazy" decoding="async" src="${esc(a.labelImageUrl)}" style="width:46px;height:46px;object-fit:cover;border-radius:5px;border:1px solid rgba(181,115,58,.18)"></a>`:'<span style="font-size:10px;color:var(--muted)">—</span>'}</td>
+      <td>${a.labelImageUrl?`<a href="${esc(a.labelImageUrl)}" target="_blank" title="${a.labelSource?.plain&&a.labelSource.url===a.labelImageUrl?'目前用原圖（沒有標籤）':'查看已存標籤圖'}"><img loading="lazy" decoding="async" src="${esc(a.labelImageUrl)}" style="width:46px;height:46px;object-fit:cover;border-radius:5px;border:1px solid rgba(181,115,58,.18)"></a>`:'<span style="font-size:10px;color:var(--muted)">—</span>'}</td>
       <td>${IM_DC_ARCHIVE_MODE?`<span class="im-tag im-tag-sold">${esc(imArchiveReasonText(a.archiveReason||a.individualArchiveReason))}</span><div style="font-size:9px;color:var(--muted);margin-top:3px">${esc(imArchiveDateText(a.archiveDate||a.individualArchivedAt))}</div>`:`<span class="im-tag ${a.inBreederList?'im-tag-safe':'im-tag-avail'}">${srcLabel}</span>`}</td>
       <td>${sales.length?`${sales.length} 筆 · ${latest?saleStatusSpan(latest.status):''}`:'—'}</td>
       <td style="white-space:nowrap">${ops}</td>
@@ -2068,6 +2068,22 @@ window.imAddPhotos = async (input) => {
 };
 
 // 儲存前：編號或英文名改過的標籤圖，用原圖重做，官網上的字才會對
+// T-0076：照片格裡「生成標籤圖」那張換成新標籤圖或改回原圖時記下來，存檔時官網封面（labelImageUrl）跟著換
+function imMakerChainMoved(from, to, reverted) {
+  const ch = window._imMakerChain;
+  if (!ch || ch.url !== from) return;
+  ch.url = to;
+  ch.plain = !!reverted;
+  ch.source = reverted ? { src: reverted.src, ...cleanLabelOptions(reverted), code: String(reverted.code || ''), gene: String(reverted.gene || '') } : null;
+}
+function imMakerLabelPatch() {
+  const ch = window._imMakerChain, photos = window._imPhotos || [];
+  if (!ch || ch.url === ch.start || !photos.includes(ch.url)) return {};
+  if (ch.plain && ch.source) return { labelImageUrl: ch.url, labelSource: { url: ch.url, ...ch.source, plain: true }, labelUpdatedAt: serverTimestamp() };
+  const e = labelFor(window._imPhotoLabels, ch.url);
+  if (!e || !e.src) return {};
+  return { labelImageUrl: e.url, labelSource: { url: e.url, src: e.src, ...cleanLabelOptions(e), code: String(e.code || ''), gene: String(e.gene || '') }, labelUpdatedAt: serverTimestamp() };
+}
 async function imRefreshStaleLabels() {
   const meta = imPhotoLabelMeta();
   const stale = (window._imPhotoLabels || []).filter(e => e.src && window._imPhotos.includes(e.url) && labelIsStale(e, meta.code, meta.gene));
@@ -2080,6 +2096,7 @@ async function imRefreshStaleLabels() {
       const url = await imUploadLabelCanvas(await imDrawPhotoLabel(await imLoadImage(e.src), meta, e), meta.code);
       const idx = window._imPhotos.indexOf(e.url);
       if (idx >= 0) window._imPhotos[idx] = url;
+      imMakerChainMoved(e.url, url, null);
       Object.assign(e, { url, code: meta.code, gene: meta.gene });
     } catch (err) {
       console.warn('[T-0075] 標籤圖重做失敗', err);
@@ -2197,6 +2214,7 @@ function imOpenLabelEditor(i, makeNow) {
       const idx = window._imPhotos.indexOf(url);
       if (idx < 0) throw new Error('這張照片已經不在清單裡');
       window._imPhotos[idx] = newUrl;
+      imMakerChainMoved(url, newUrl, null);
       window._imPhotoLabels = window._imPhotoLabels.filter(e => e !== entry)
         .concat({ url: newUrl, src: entry ? entry.src : url, ...cleanLabelOptions(st), code: meta.code, gene: meta.gene });
       imRenderPhotos();
@@ -2233,6 +2251,7 @@ function imOpenLabelEditor(i, makeNow) {
       const idx = window._imPhotos.indexOf(url);
       if (idx >= 0 && entry) {
         window._imPhotos[idx] = entry.src;
+        imMakerChainMoved(url, entry.src, entry);
         window._imPhotoLabels = window._imPhotoLabels.filter(x => x !== entry);
         imRenderPhotos();
         window.showToast('已改回原圖，記得按儲存');
@@ -2373,12 +2392,20 @@ window.imOpenForm = async (section, id) => {
 
   // 初始化照片狀態（公/母蛇用）
   if (section === 'males' || section === 'females') {
-    window._imLabelImageUrl = r.labelImageUrl || '';
+    // T-0076：「生成標籤圖」改回原圖後，labelImageUrl 放的是原圖，不能再當成標籤圖
+    window._imLabelImageUrl = r.labelSource?.plain && r.labelSource.url === r.labelImageUrl ? '' : (r.labelImageUrl || '');
     window._imPhotoLabels = Array.isArray(r.photoLabels) ? r.photoLabels.filter(e => e && typeof e.url === 'string').map(e => ({ ...e })) : [];
+    // T-0076：「生成標籤圖」有存原圖的那張，照片格也當成標籤圖：可以改回原圖、重新套用；存檔時官網封面跟著換
+    const madeLabel = labelSourceFor(r.labelImageUrl, r.labelSource);
+    window._imMakerChain = madeLabel && !madeLabel.plain ? { start: madeLabel.url, url: madeLabel.url, plain: false, source: null } : null;
+    if (window._imMakerChain && !labelFor(window._imPhotoLabels, madeLabel.url)) {
+      const { url, src, strip, logo, text, crop, code, gene } = madeLabel;
+      window._imPhotoLabels.push({ url, src, strip, logo, text, crop, code, gene });
+    }
     window._imPhotoSex = section === 'males' ? 'M' : 'F';
     window._imPhotos = Array.isArray(r.photos) ? [...r.photos] : (r.imgUrl ? [r.imgUrl] : []);
     // 尚未另外上傳個體照片時，直接沿用已存的標籤圖作為主圖。
-    if (!window._imPhotos.length && window._imLabelImageUrl) window._imPhotos = [window._imLabelImageUrl];
+    if (!window._imPhotos.length && r.labelImageUrl) window._imPhotos = [r.labelImageUrl];
     window._imParentImg = { sireAImg: r.sireAImg || '', damBImg: r.damBImg || '' };
   }
 
@@ -2815,7 +2842,7 @@ window.imSave = async (section, id) => {
       pairCount:parseInt(g('im-f-pairCount').value)||0, note:g('im-f-note').value,
       frozen:g('im-f-frozen')?.value||'',
       nature:g('im-f-nature')?.value||'',
-      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels),
+      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels), ...imMakerLabelPatch(),
       sireAImg:window._imParentImg?.sireAImg||'', damBImg:window._imParentImg?.damBImg||'' };
   }
   else if (section==='females') {
@@ -2830,7 +2857,7 @@ window.imSave = async (section, id) => {
       pairPri:g('im-f-pairPri')?.value||'', pairAlt:g('im-f-pairAlt')?.value||'', note:g('im-f-note')?.value||'',
       frozen:g('im-f-frozen')?.value||'',
       nature:g('im-f-nature')?.value||'',
-      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels),
+      photos:[...(window._imPhotos||[])], imgUrl:(window._imPhotos||[])[0]||'', photoLabels:keepLabelsFor(window._imPhotos, window._imPhotoLabels), ...imMakerLabelPatch(),
       sireAImg:window._imParentImg?.sireAImg||'', damBImg:window._imParentImg?.damBImg||'' };
   }
   else if (section==='sales') {
@@ -3097,16 +3124,20 @@ window.imOpenPhotoLabel = async (id) => {
   _labelImg=null;
   _labelStripColor=null;
   const labelSex = { M:'Male', F:'Female', U:'Unknown' }[normalizeSnakeSex(r)];
+  const _lc = imLabelCurrent(r); // T-0076：現在的標籤圖有沒有存原圖
+  _labelSrc = { file: null, url: '' }; _labelLoadToken++;
   document.getElementById('im-modal-body').innerHTML = `
     <div class="im-modal-title">🎨 生成標籤圖</div>
     <p style="font-size:12px;color:var(--muted);margin-bottom:10px">
       上傳蛇的原始照片，或直接用手機正方形拍照，系統會自動取色並合成編號、基因標籤。完成後可直接存進資料中心，不必先下載再上傳。
     </p>
     ${(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)?`
-      <div style="display:flex;align-items:center;gap:10px;padding:9px 10px;background:#f8f5f0;border:1px solid rgba(181,115,58,.18);border-radius:7px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:9px 10px;background:#f8f5f0;border:1px solid rgba(181,115,58,.18);border-radius:7px;margin-bottom:12px">
         <img src="${esc(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)}" style="width:58px;height:58px;object-fit:cover;border-radius:5px">
-        <div style="flex:1"><div style="font-size:11px;font-weight:700;color:var(--brown)">✅ 資料中心已有標籤圖</div><div style="font-size:10px;color:var(--muted);margin-top:3px">重新產生後按「覆蓋資料中心」即可更新；官網鏡像也會自動使用最新版。</div></div>
-        <a class="action-btn" href="${esc(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)}" target="_blank" style="text-decoration:none">查看</a>
+        <div style="flex:1;min-width:150px"><div style="font-size:11px;font-weight:700;color:var(--brown)">${_lc.source?.plain ? '✅ 官網現在用原圖（沒有標籤）' : '✅ 資料中心已有標籤圖'}</div><div style="font-size:10px;color:var(--muted);margin-top:3px">${_lc.source ? '原圖有存：已經幫你載入下面，可以直接調整再按「覆蓋資料中心」。' : '重新產生後按「覆蓋資料中心」即可更新；官網鏡像也會自動使用最新版。'}</div></div>
+        <div style="display:flex;gap:6px;flex:none;margin-left:auto">
+          <a class="action-btn" href="${esc(imDcMasterByCode(r.saleId||'')?.labelImageUrl || r.labelImageUrl)}" target="_blank" style="white-space:nowrap;text-decoration:none">查看</a>${_lc.source && !_lc.source.plain ? `<button type="button" class="action-btn" style="white-space:nowrap" onclick="labelRevertToOriginal('${r._id}','${esc(r.saleId||'')}')">改回原圖</button>` : ''}
+        </div>
       </div>`:''}
     <div style="background:var(--cream);border:2px dashed rgba(181,115,58,0.3);border-radius:8px;padding:24px;text-align:center;cursor:pointer;margin-bottom:10px" onclick="document.getElementById('label-img-input').click()">
       <div id="label-upload-placeholder">
@@ -3160,9 +3191,13 @@ window.imOpenPhotoLabel = async (id) => {
 
     <div class="form-group" style="margin-bottom:14px">
       <label class="form-label">Logo 樣式</label>
-      <div style="display:flex;gap:12px;margin-top:6px">
+      <div style="display:flex;gap:12px;margin-top:6px;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
-          <input type="radio" name="label-logo" value="black" checked onchange="labelRedraw()">
+          <input type="radio" name="label-logo" value="auto" checked onchange="labelRedraw()">
+          自動
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
+          <input type="radio" name="label-logo" value="black" onchange="labelRedraw()">
           <img id="label-logo-black-img" src="" style="width:32px;height:32px;border-radius:50%;background:#fff;object-fit:contain">
           黑色
         </label>
@@ -3220,10 +3255,42 @@ window.imOpenPhotoLabel = async (id) => {
   if (_gi) _gi.src = LABEL_LOGO_GRAY;
   if (_bi) _bi.src = LABEL_LOGO_BLACK;
   if (_wi) _wi.src = LABEL_LOGO_WHITE;
+  if (_lc.source) labelLoadStoredSource(_lc.source); // T-0076：原圖有存就直接載入，不用再找照片
   return true;
 };
 
 let _labelStripColor = null; // 手動取色，null = 自動
+// T-0076：「生成標籤圖」也把原圖一起存（跟照片格的新標籤圖一樣），之後可以直接重做或改回原圖。
+let _labelSrc = { file: null, url: '' }; // 這次用的原圖：剛選的檔案（存檔時上傳）或已存的原圖網址
+let _labelLoadToken = 0;
+function imLabelCurrent(r) {
+  const master = imDcMasterByCode(r?.saleId || '');
+  const url = master?.labelImageUrl || r?.labelImageUrl || '';
+  return { url, source: labelSourceFor(url, master?.labelImageUrl ? master.labelSource : r?.labelSource) };
+}
+async function labelLoadStoredSource(source) {
+  const token = ++_labelLoadToken;
+  const note = document.getElementById('label-pick-hint');
+  try {
+    const img = await imLoadImage(source.src);
+    if (token !== _labelLoadToken || !document.getElementById('label-canvas')) return; // 已經換了照片或關了視窗
+    _labelImg = img;
+    _labelSrc = { file: null, url: source.src };
+    _labelStripColor = source.strip || null;
+    const pick = (name, v) => { const el = document.querySelector(`input[name="${name}"][value="${v}"]`); if (el) el.checked = true; };
+    pick('label-logo', source.logo || 'auto');
+    pick('label-text', source.text || 'auto');
+    const preview = document.getElementById('label-preview');
+    if (preview) { preview.src = source.src; preview.style.display = 'block'; }
+    const ph = document.getElementById('label-upload-placeholder');
+    if (ph) ph.style.display = 'none';
+    if (note) note.textContent = source.strip ? '（已載入上次的原圖和色條；點照片可以重新取色）' : '（已載入上次的原圖；點照片可以取色→右邊色條）';
+    labelDraw(img, document.getElementById('label-code').value, document.getElementById('label-gene').value);
+  } catch (e) {
+    console.warn('[label] 原圖載入失敗', e);
+    if (token === _labelLoadToken && note) note.textContent = '（上次的原圖載入失敗，請重新選照片）';
+  }
+}
 
 window.labelPickColor = (e) => {
   const canvas = document.getElementById('label-canvas');
@@ -3248,6 +3315,7 @@ let _labelCameraMeta = { code:'', gene:'', sex:'' };
 
 window.labelLoadFile = (file, code, gene, sex) => {
   if (!file) return;
+  _labelSrc = { file, url: '' }; _labelLoadToken++; // 換新照片：存檔時原圖也上傳
   _labelCameraMeta = { code, gene, sex };
   _labelStripColor = null; // 重置手動取色
   const hint = document.getElementById('label-pick-hint');
@@ -3502,7 +3570,7 @@ function labelDraw(img, code, gene) {
   if (placeholder) placeholder.style.display = 'none';
   labelRenderTo(canvas, img, {
     code, gene, strip: _labelStripColor || '',
-    logo: document.querySelector('input[name="label-logo"]:checked')?.value || 'gray',
+    logo: document.querySelector('input[name="label-logo"]:checked')?.value || 'auto',
     text: document.querySelector('input[name="label-text"]:checked')?.value || 'auto',
   }).catch(e => { console.error('[labelDraw]', e); window.showToast('❌ 標籤圖畫不出來：' + (e.message || e)); });
 }
@@ -3595,48 +3663,23 @@ window.labelSaveToDataCenter = async (saleDocId, code) => {
     const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('無法產生圖片')),'image/jpeg',0.92));
     const safeCode=String(code||'hm_pythons').replace(/[^0-9A-Za-z_-]+/g,'_');
     const file=new File([blob],`${safeCode}_labeled.jpg`,{type:'image/jpeg'});
-    const url=await imUploadToCloudinary(file);
+    // T-0076：原圖也一起存（剛選的照片才上傳；用上次存的原圖重做就沿用），跟照片格的新標籤圖一樣
+    const keepSrc=!String(saleDocId||'').startsWith('site:')||!!imDcMasterByCode(code||''); // 官網個體是公開資料，原圖只存在後台
+    const srcFile=keepSrc?_labelSrc.file:null;
+    const [url,src]=await Promise.all([
+      imUploadToCloudinary(file),
+      srcFile?imUploadToCloudinary(srcFile).catch(e=>{console.warn('[label] 原圖上傳失敗',e);return '';}):Promise.resolve(keepSrc?_labelSrc.url||'':''),
+    ]);
     if(!url) throw new Error('Cloudinary 上傳失敗');
-
-    const stamp=serverTimestamp();
-    const standalone=String(saleDocId||'').startsWith('site:');
-    if(standalone){
-      const siteId=String(saleDocId).slice(5);
-      if(!siteId) throw new Error('找不到官網個體 ID');
-      await updateDoc(doc(db2,COL.site,siteId),{
-        imgUrl:url,labelImageUrl:url,labelUpdatedAt:stamp,updatedAt:serverTimestamp()
-      });
-    }else{
-      // 銷售紀錄才是資料中心的案件來源，不新增重複案件。
-      await updateDoc(doc(db2,COL.sales,saleDocId),{labelImageUrl:url,labelUpdatedAt:stamp});
-    }
-
-    // 種蛇主檔若存在也更新；在官網鏡像生成前先更新記憶體，避免舊圖優先蓋掉新圖。
-    const master=await imResolveBreederMasterByCode(code||'');
-    if(master && (master._sourceType==='males'||master._sourceType==='females')){
-      await updateDoc(doc(db2,COL[master._sourceType],master._sourceId),{labelImageUrl:url,labelUpdatedAt:serverTimestamp()});
-      master.labelImageUrl=url;
-    }
-    const sale=!standalone?(IM.sales||[]).find(x=>String(x._id)===String(saleDocId)):null;
-    if(sale){
-      sale.labelImageUrl=url;
-      await imSyncWebsiteProjectionForSale({...sale},{createIfMissing:false});
-    }
-    (IM.animals||[]).forEach(a=>{
-      if((saleDocId && a._sourceType==='sales'&&String(a._sourceId)===String(saleDocId)) ||
-         (code&&imDcCodeOf(a).toLowerCase()===String(code).toLowerCase()))a.labelImageUrl=url;
-    });
-    if(document.getElementById('page-im-data-center')?.classList.contains('active')) imRenderDataCenter();
-    if(document.getElementById('page-im-sales')?.classList.contains('active')) imRenderTable('sales');
-    window._imLabelImageUrl=url;
-    if (window._editLabelGeneratorContext && String(window._editLabelGeneratorContext.saleDocId||'') === String(saleDocId||'') && typeof window.imApplyGeneratedLabelToEdit === 'function') {
-      try {
-        window.imApplyGeneratedLabelToEdit(url, { saleDocId, code });
-      } catch (syncErr) {
-        console.warn('[labelSaveToDataCenter] edit modal sync failed', syncErr);
-      }
-    }
-    window.showToast(standalone&&!master?'✅ 標籤圖已存到個體照片':'✅ 標籤圖已存到資料中心並同步個體照片');
+    if(srcFile&&src) _labelSrc={file:null,url:src};
+    const source=src?{url,src,...cleanLabelOptions({
+      strip:_labelStripColor||'',
+      logo:document.querySelector('input[name="label-logo"]:checked')?.value||'auto',
+      text:document.querySelector('input[name="label-text"]:checked')?.value||'auto',
+    }),code:document.getElementById('label-code')?.value||'',gene:document.getElementById('label-gene')?.value||''}:null;
+    const where=await labelPersist(saleDocId,code,url,source);
+    window.showToast((where.standalone&&!where.master?'✅ 標籤圖已存到個體照片':'✅ 標籤圖已存到資料中心並同步個體照片')
+      +(source&&where.keptSource?'；原圖也存好了，之後可以重做或改回原圖':(srcFile&&!src?'；⚠️ 原圖沒存到，之後不能改回原圖':'')));
     imCloseModal();
   } catch(e) {
     console.error('[labelSaveToDataCenter]',e);
@@ -3644,6 +3687,90 @@ window.labelSaveToDataCenter = async (saleDocId, code) => {
     if(btn){btn.disabled=false;btn.textContent=oldText||'💾 存到資料中心';}
   }
 };
+
+// T-0076：改回原圖——官網和資料中心改用沒有標籤的原圖；原圖和設定留著，之後打開「生成標籤圖」會自動載入
+window.labelRevertToOriginal = async (saleDocId, code) => {
+  const r=(IM.sales||[]).find(x=>String(x._id)===String(saleDocId))
+    || (IM_LABEL_STANDALONE&&IM_LABEL_STANDALONE._id===saleDocId?IM_LABEL_STANDALONE:null);
+  const cur=r?imLabelCurrent(r):{source:null};
+  if(!cur.source?.src||cur.source.plain){window.showToast('❌ 這張標籤圖沒有存原圖，不能改回');return;}
+  if(!await askConfirm('官網和資料中心改用原圖（不加標籤）嗎？\n之後要再做標籤圖，打開「生成標籤圖」原圖會自動載入。',{ok:'改回原圖',cancel:'先不要'}))return;
+  try{
+    await labelPersist(saleDocId,code,cur.source.src,{...cur.source,url:cur.source.src,plain:true});
+    window.showToast('✅ 已改回原圖，官網會顯示沒有標籤的照片');
+    imCloseModal();
+  }catch(e){
+    console.error('[labelRevertToOriginal]',e);
+    window.showToast('❌ 改回原圖失敗：'+(e.message||e));
+  }
+};
+
+// 把標籤圖（或改回的原圖）存到銷售紀錄／官網個體、種蛇主檔，並同步官網
+async function labelPersist(saleDocId,code,url,source){
+  const stamp=serverTimestamp();
+  const standalone=String(saleDocId||'').startsWith('site:');
+  if(standalone){
+    const siteId=String(saleDocId).slice(5);
+    if(!siteId) throw new Error('找不到官網個體 ID');
+    // 官網個體是公開資料：原圖只存在後台，這裡不寫 labelSource
+    await updateDoc(doc(db2,COL.site,siteId),{
+      imgUrl:url,labelImageUrl:url,labelUpdatedAt:stamp,updatedAt:serverTimestamp()
+    });
+  }else{
+    // 銷售紀錄才是資料中心的案件來源，不新增重複案件。
+    await updateDoc(doc(db2,COL.sales,saleDocId),{labelImageUrl:url,labelSource:source,labelUpdatedAt:stamp});
+  }
+
+  // 種蛇主檔若存在也更新；在官網鏡像生成前先更新記憶體，避免舊圖優先蓋掉新圖。
+  const master=await imResolveBreederMasterByCode(code||'');
+  if(master && (master._sourceType==='males'||master._sourceType==='females')){
+    const ref=doc(db2,COL[master._sourceType],master._sourceId);
+    // T-0076：舊的標籤圖已經放進主檔照片格（設為主圖）的話一起換掉，官網相簿才不會留著舊的
+    const moved=await inventorySDK.runTransaction(db2,async tx=>{
+      const cur=(await tx.get(ref)).data()||{};
+      const prev=String(cur.labelImageUrl||'');
+      const photos=Array.isArray(cur.photos)?cur.photos:[];
+      const patch={labelImageUrl:url,labelSource:source,labelUpdatedAt:serverTimestamp()};
+      if(prev&&prev!==url&&photos.includes(prev)){
+        const next=[...new Set(photos.map(p=>p===prev?url:p))];
+        const labels=(Array.isArray(cur.photoLabels)?cur.photoLabels:[]).filter(e=>e&&e.url!==prev);
+        if(source&&!source.plain){
+          const {url:u,src,strip,logo,text,crop,code:c,gene}=source;
+          labels.push({url:u,src,strip,logo,text,crop,code:c,gene});
+        }
+        Object.assign(patch,{photos:next,imgUrl:next[0]||'',photoLabels:keepLabelsFor(next,labels)});
+      }
+      tx.update(ref,patch);
+      return patch.photos?{photos:patch.photos,imgUrl:patch.imgUrl,photoLabels:patch.photoLabels}:null;
+    });
+    Object.assign(master,{labelImageUrl:url,labelSource:source},moved||{});
+    // 公／母蛇表單用的是另一份記憶體資料，也一起更新，馬上打開表單才不會看到舊的
+    const own=(IM[master._sourceType]||[]).find(x=>String(x._id)===String(master._sourceId));
+    if(own&&own!==master) Object.assign(own,{labelImageUrl:url,labelSource:source},moved||{});
+  }
+  const sale=!standalone?(IM.sales||[]).find(x=>String(x._id)===String(saleDocId)):null;
+  if(sale){
+    sale.labelImageUrl=url;
+    sale.labelSource=source;
+    await imSyncWebsiteProjectionForSale({...sale},{createIfMissing:false});
+  }
+  (IM.animals||[]).forEach(a=>{
+    if((saleDocId && a._sourceType==='sales'&&String(a._sourceId)===String(saleDocId)) ||
+       (code&&imDcCodeOf(a).toLowerCase()===String(code).toLowerCase())){a.labelImageUrl=url;a.labelSource=source;}
+  });
+  if(document.getElementById('page-im-data-center')?.classList.contains('active')) imRenderDataCenter();
+  if(document.getElementById('page-im-sales')?.classList.contains('active')) imRenderTable('sales');
+  window._imLabelImageUrl=source?.plain?'':url;
+  if (window._editLabelGeneratorContext && String(window._editLabelGeneratorContext.saleDocId||'') === String(saleDocId||'') && typeof window.imApplyGeneratedLabelToEdit === 'function') {
+    try {
+      window.imApplyGeneratedLabelToEdit(url, { saleDocId, code });
+    } catch (syncErr) {
+      console.warn('[labelSaveToDataCenter] edit modal sync failed', syncErr);
+    }
+  }
+  const masterSaved=!!(master && (master._sourceType==='males'||master._sourceType==='females'));
+  return { standalone, master: masterSaved, keptSource: !!source && (!standalone || masterSaved) };
+}
 
 
 // ── DATA CENTER DEPENDENT SYNC ───────────────────
@@ -3659,7 +3786,8 @@ async function imDcSyncSalesFromMaster(master){
   // T-0075：官網鏡像是從快取找主檔照片；先換成剛存的照片，鏡像才不會拿到舊的
   const cached=imDcMasterByCode(code);
   if(cached&&Array.isArray(master.photos)) Object.assign(cached,{photos:[...master.photos],imgUrl:master.imgUrl||'',
-    ...(Array.isArray(master.photoLabels)?{photoLabels:master.photoLabels.map(e=>({...e}))}:{})});
+    ...(Array.isArray(master.photoLabels)?{photoLabels:master.photoLabels.map(e=>({...e}))}:{}),
+    ...(typeof master.labelImageUrl==='string'?{labelImageUrl:master.labelImageUrl,labelSource:master.labelSource||null}:{})});
   const snap=await getDocs(query(collection(db2,COL.sales),where('saleId','==',code)));
   let count=0;
   for(const d of snap.docs){

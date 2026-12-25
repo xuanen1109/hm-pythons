@@ -94,3 +94,10 @@ export function logoMatch(mask, values) {
   for (let i = 0; i < n; i++) { const a = mask[i] - mm, b = values[i] - mv; num += a * b; dm += a * a; dv += b * b; }
   return dm && dv ? num / Math.sqrt(dm * dv) : 0;
 }
+
+// T-0076：「生成標籤圖」存的原圖和設定（labelSource）；只有跟現在的標籤圖對得上才算數
+export function labelSourceFor(url, source) {
+  if (!url || !source || typeof source !== 'object') return null;
+  if (typeof source.src !== 'string' || !source.src || source.url !== url) return null;
+  return { url, src: source.src, ...cleanLabelOptions(source), code: String(source.code ?? ''), gene: String(source.gene ?? ''), plain: source.plain === true };
+}
