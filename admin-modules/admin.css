@@ -1386,3 +1386,25 @@ html{scrollbar-gutter:stable}
 .ss-save-photos{min-height:40px;padding:8px 14px;border:none;border-radius:6px;background:var(--brown);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .ss-save-photos:disabled{opacity:.7;cursor:wait}
 .ss-copy-cover{min-height:40px;padding:8px 12px;border:1px solid rgba(181,115,58,.35);border-radius:6px;background:#fff;color:var(--brown);font:inherit;font-size:12px;cursor:pointer}
+/* T-0077：手機上篩選下拉選單兩個一排（銷售、交配、公、母），第一筆不用滑很遠；搜尋框還是整行 */
+@media (max-width:768px){
+  #page-im-sales > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select,
+  #page-im-males > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select,
+  #page-im-females > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select,
+  #page-im-breeding > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-select{
+    flex:1 1 calc(50% - 4px);width:calc(50% - 4px)!important;min-width:0!important
+  }
+  #page-im-sales > div[style*="display:flex"][style*="flex-wrap:wrap"] > .form-input{flex:1 1 100%;width:100%!important;min-width:0!important}
+  /* 交配紀錄手機卡片：拿掉序號和單獨一行的「×」，所有人／日期、公蛇／母蛇各一排 */
+  #im-table-breeding tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}
+  #im-table-breeding td:not([data-label="操作"]){display:block;min-width:0}
+  #im-table-breeding td:not([data-label="操作"])::before{display:block;min-width:0;padding:0 0 2px}
+  #im-table-breeding td.im-breed-index,
+  #im-table-breeding td.im-breed-x{display:none!important}
+  #im-table-breeding td[data-label="備注"],
+  #im-table-breeding td[data-label="操作"],
+  #im-table-breeding td[colspan]{grid-column:1/-1}
+}
+/* T-0077：出蛋登記存好後，到清單看這一胎的按鈕 */
+.hatch-clutch-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hatch-clutch-links .action-btn{min-height:40px}

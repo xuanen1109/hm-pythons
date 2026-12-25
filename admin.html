@@ -31,6 +31,7 @@
 <link rel="modulepreload" href="admin-modules/backup-restore.mjs">
 <link rel="modulepreload" href="admin-modules/sales-workflow.mjs">
 <link rel="modulepreload" href="admin-modules/analytics.mjs">
+<link rel="modulepreload" href="admin-modules/tw-date.mjs">
 </head>
 <body>
 
@@ -862,7 +863,7 @@
         </div>
         <div class="page-sub" id="im-males-sub"></div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種…" id="im-q-males" oninput="imRenderTable('males')">
+          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種、編號…" id="im-q-males" oninput="imRenderTable('males')">
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-males-species" onchange="imRenderTable('males')"><option value="">全部物種</option><option>球蟒</option><option>紅尾蚺</option><option>玉米蛇</option><option>王蛇</option><option>豹紋守宮</option></select>
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-males-owner" onchange="imRenderTable('males')"><option value="">全部所有人</option><option>有剛</option><option>宣恩</option><option>Neil</option></select>
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-males-status" onchange="imRenderTable('males')"><option value="">全部狀態</option><option>安全穩定</option><option>隔離中</option></select>
@@ -880,7 +881,7 @@
         </div>
         <div class="page-sub" id="im-females-sub"></div>
         <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種…" id="im-q-females" oninput="imRenderTable('females')">
+          <input class="form-input" style="width:200px;padding:7px 10px" placeholder="搜尋基因、物種、編號…" id="im-q-females" oninput="imRenderTable('females')">
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-females-species" onchange="imRenderTable('females')"><option value="">全部物種</option><option>球蟒</option><option>紅尾蚺</option><option>玉米蛇</option><option>王蛇</option><option>豹紋守宮</option></select>
           <select class="form-select" style="width:120px;padding:7px 10px" id="im-f-females-owner" onchange="imRenderTable('females')"><option value="">全部所有人</option><option>有剛</option><option>宣恩</option><option>Neil</option></select>
         </div>

@@ -11,6 +11,7 @@ import { SS_EXPORTS_DOC, cleanMarks, planExportSync } from './scaleswap-sync.mjs
 import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, labelIsStale, keepLabelsFor, logoMatch, LOGO_MATCH_MIN, labelCropRect, panCrop, zoomCrop, cropZoom, labelSourceFor } from './photo-label.mjs'; // T-0075：照片自動做成標籤圖
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
+import { todayTW } from './tw-date.mjs'; // T-0077：台灣日期，凌晨不會變成前一天
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, onSnapshot, setDoc, where } from "./firebase-bridge.mjs";
 import { getApp } from "./firebase-bridge.mjs";
 
@@ -720,7 +721,7 @@ window.imRenderTable = (section) => {
     const st = (document.getElementById('im-f-males-status')||{}).value||'';
     const OWNER_ORDER = {'有剛':0,'宣恩':1,'Neil':2};
     const rows = IM.males.filter(r => {
-      const txt = (r.gene+r.species+r.owner+r.source+'').toLowerCase();
+      const txt = (r.gene+r.species+r.owner+r.source+(r.selfBreedId||'')+(r.saleId||'')+'').toLowerCase(); // T-0077：也能用編號找
       return (!q||txt.includes(q))&&(!sp||r.species===sp)&&(!ow||r.owner===ow)&&(!st||r.status===st);
     }).sort((a,b) => {
       if (!ow) {
@@ -760,7 +761,7 @@ window.imRenderTable = (section) => {
     const ow = (document.getElementById('im-f-females-owner')||{}).value||'';
     const OWNER_ORDER_F = {'有剛':0,'宣恩':1,'Neil':2};
     const rows = IM.females.filter(r => {
-      const txt = (r.gene+r.species+r.owner+r.source+(r.pairPri||'')+'').toLowerCase();
+      const txt = (r.gene+r.species+r.owner+r.source+(r.pairPri||'')+(r.selfBreedId||'')+(r.saleId||'')+'').toLowerCase(); // T-0077：也能用編號找
       return (!q||txt.includes(q))&&(!sp||r.species===sp)&&(!ow||r.owner===ow);
     }).sort((a,b) => {
       if (!ow) {
@@ -893,11 +894,11 @@ window.imRenderTable = (section) => {
     document.getElementById('im-table-breeding').innerHTML = `<thead><tr>
       <th>#</th><th>所有人</th><th>日期</th><th>公蛇</th><th></th><th>母蛇</th><th>備注</th><th>操作</th>
     </tr></thead><tbody>${rows.map((r,i)=>`<tr>
-      <td style="color:var(--muted)">${String(i+1).padStart(2,'0')}</td>
+      <td class="im-breed-index" style="color:var(--muted)">${String(i+1).padStart(2,'0')}</td>
       <td>${r.owner?ownerSpan(r.owner):'—'}</td>
       <td style="white-space:nowrap;font-size:12px">${r.date||''}</td>
       <td style="color:#4a7fb5;font-size:12px">${r.male||''}</td>
-      <td style="color:var(--copper)">×</td>
+      <td class="im-breed-x" style="color:var(--copper)">×</td>
       <td style="color:#b54a7f;font-size:12px">${r.female||''}</td>
       <td style="color:var(--muted);font-size:11px">${r.note||''}</td>
       <td style="white-space:nowrap">
@@ -942,7 +943,7 @@ window.imPrintPurchaseCertificates = (ids) => {
   const rows=(ids||[]).map(id=>(IM.sales||[]).find(r=>r._id===id)).filter(Boolean);
   if(!rows.length){ window.showToast('找不到勾選的個體資料'); return; }
   const logo=document.querySelector('.login-logo')?.src||'';
-  const today=new Date().toISOString().slice(0,10);
+  const today=todayTW();
   const pages=rows.map((r,i)=>{
     const pd=imCertDate(r.purchaseDate || r.ship || today);
     const buyer=(r.buyer||'').trim() || '—';
@@ -1335,7 +1336,7 @@ window.imToggleFundPaid=async(id)=>{
   }catch(e){window.showToast('❌ 更新失敗：'+e.message);}
 };
 window.imOpenFundExpense=(id='')=>{
-  const r=(IM_FUND_EXPENSES||[]).find(x=>x._id===id)||{}; const today=new Date().toISOString().slice(0,10);
+  const r=(IM_FUND_EXPENSES||[]).find(x=>x._id===id)||{}; const today=todayTW();
   document.getElementById('im-modal-body').innerHTML=`<div class="im-modal-title">${id?'編輯':'新增'}公基金支出</div><div class="im-form-grid"><div class="form-group"><label class="form-label">日期 *</label><input class="form-input" type="date" id="im-f-fund-exp-date" value="${esc(r.date||today)}"></div><div class="form-group"><label class="form-label">金額 (NT$) *</label><input class="form-input" type="number" min="1" id="im-f-fund-exp-amount" value="${r.amount||''}"></div><div class="form-group im-form-full"><label class="form-label">用途 *</label><input class="form-input" id="im-f-fund-exp-purpose" value="${esc(r.purpose||'')}"></div><div class="form-group"><label class="form-label">經手人</label><select class="form-select" id="im-f-fund-exp-handler"><option value="">未指定</option>${['有剛','宣恩','Neil'].map(o=>`<option ${r.handler===o?'selected':''}>${o}</option>`).join('')}</select></div><div class="form-group im-form-full"><label class="form-label">備註</label><input class="form-input" id="im-f-fund-exp-note" value="${esc(r.note||'')}"></div></div><div class="im-form-actions"><button class="im-btn-cancel" onclick="imCloseModal()">取消</button><button class="submit-btn" style="width:auto;padding:8px 24px" onclick="imSaveFundExpense('${id}')">儲存</button></div>`;
   document.getElementById('im-modal-overlay').classList.add('show');
 };
@@ -2722,7 +2723,7 @@ window.imOpenForm = async (section, id) => {
       <div class="form-group"><label class="form-label">所有人 *</label>
         <select class="form-select" id="im-f-owner" onchange="imBreedOwnerMode()">${recordOwners.map(x=>`<option ${(r.owner||'宣恩')===x?'selected':''}>${x}</option>`).join('')}</select>
       </div>
-      <div class="form-group"><label class="form-label">日期 *</label><input class="form-input" id="im-f-date" type="date" value="${esc(imBreedDateInputValue(r.date||''))}" onchange="imUpdateBreedStats()" oninput="imUpdateBreedStats()"></div>
+      <div class="form-group"><label class="form-label">日期 *</label><input class="form-input" id="im-f-date" type="date" value="${esc(imBreedDateInputValue(r.date||'') || (isNew ? todayTW() : ''))}" onchange="imUpdateBreedStats()" oninput="imUpdateBreedStats()"></div>
       <div class="form-group"><label class="form-label">公蛇所有人</label>
         <select class="form-select" id="im-f-male-owner" onchange="imBreedFilterMales()">${animalOwners.map(x=>`<option ${maleOwner===x?'selected':''}>${x}</option>`).join('')}</select>
       </div>
@@ -2945,7 +2946,8 @@ window.imSave = async (section, id) => {
       await loadSnakes(true);
     }
 
-    window.showToast('✅ 儲存成功！資料中心、官網鏡像與所有個體已同步');
+    // T-0077：交配紀錄不會同步到官網，提示照實說
+    window.showToast(section==='breeding' ? '✅ 交配紀錄已存好' : '✅ 儲存成功！資料中心、官網鏡像與所有個體已同步');
     imCloseModal();
     imRenderTable(section);
     if(document.getElementById('page-im-data-center')?.classList.contains('active') && typeof imRenderDataCenter==='function') imRenderDataCenter();
@@ -5854,6 +5856,33 @@ window.hatchUpdateDestSummary = () => {
   el.innerHTML = `本胎去向：<b style="color:#7a4a18">💰 銷售 ${sales} 隻</b>　<b style="color:#3f6f9f">🐍 自留 ${breeder} 隻</b>${unknownBreeder?`　<span style="color:#8b0000">⚠ 自留有 ${unknownBreeder} 隻尚未選性別</span>`:''}`;
 };
 
+// T-0077：出蛋登記存好後，一鍵到清單看這一胎（搜尋帶好編號、其他篩選清掉）。
+// 搜尋用「編號-」：CPR261225#1- 不會連 #10、#11 胎一起找出來。
+function hatchClutchLinks(code, items) {
+  const q = `${code}-`;
+  const links = [];
+  if (items.some(x => x.dest === 'sales')) links.push(['im-sales', '💰 到銷售記錄看這一胎']);
+  if (items.some(x => x.dest === 'breeder' && x.sex === 'F')) links.push(['im-females', '🐍 到母蛇清單看自留']);
+  if (items.some(x => x.dest === 'breeder' && x.sex === 'M')) links.push(['im-males', '🐍 到公蛇清單看自留']);
+  return links.length ? `<div class="hatch-clutch-links">${links.map(([page, label]) =>
+    `<button type="button" class="action-btn" onclick="hatchShowClutch('${page}', this.dataset.q)" data-q="${esc(q)}">${label}</button>`).join('')}</div>` : '';
+}
+window.hatchShowClutch = (page, q) => {
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  if (page === 'im-sales') {
+    set('im-q-sales', q);
+    ['im-f-sales-status', 'im-f-sales-owner', 'im-f-sales-year'].forEach(id => set(id, ''));
+    set('im-f-sales-archive', 'active');
+    set('im-f-sales-stage', 'all');
+  } else {
+    const kind = page === 'im-males' ? 'males' : 'females';
+    set(`im-q-${kind}`, q);
+    [`im-f-${kind}-species`, `im-f-${kind}-owner`, `im-f-${kind}-status`].forEach(id => set(id, ''));
+  }
+  if (typeof window.mobileAdminGo === 'function') window.mobileAdminGo(page);
+  else window.showPage?.(page, null);
+};
+
 window.hatchSave = async (legacyTarget='') => {
   hatchNormalizeDeadFetus();
   const total = Math.max(0, parseInt(document.getElementById('hatch-count')?.value) || 0);
@@ -5938,6 +5967,7 @@ window.hatchSave = async (legacyTarget='') => {
         本胎總蛋 ${total} 顆，死胎 ${dead} 顆，存活 ${count} 隻。<br>
         💰 ${savedSales} 隻已進入「銷售記錄」；🐍 ${savedBreeders} 隻已進入「公蛇／母蛇」種蛇清單。
       </div>
+      ${hatchClutchLinks(code, items)}
     </div>`;
     window.showToast(`✅ 已建立 ${saved} 隻：銷售 ${savedSales}／自留 ${savedBreeders}`);
   } catch(e) {
@@ -5955,8 +5985,8 @@ window.showPage = (page, btn) => {
   origShowPage2(page, btn);
   if (page === 'im-hatch') {
     (async () => {
-      // Set today's date as default
-      const today = new Date().toISOString().split('T')[0];
+      // Set today's date as default（T-0077：用台灣日期；原本凌晨 0～8 點會帶成前一天，編號跟著錯）
+      const today = todayTW();
       const dateEl = document.getElementById('hatch-date');
       const arrivalEl = document.getElementById('hatch-arrival-date');
       if (dateEl && !dateEl.value) dateEl.value = today;
