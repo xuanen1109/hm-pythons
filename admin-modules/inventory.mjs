@@ -12,6 +12,7 @@ import { MAX_PHOTOS, labelGeneLine, autoLogoFor, cleanLabelOptions, labelFor, la
 import { setupAdminWorkspace, organizeSalesForm } from './admin-workspace.mjs';
 import { installBackupUI } from './backup-ui.mjs';
 import { todayTW } from './tw-date.mjs'; // T-0077：台灣日期，凌晨不會變成前一天
+import { copySnakeLink } from './share-link.mjs';
 import { eggRecords, legacyEggs, damClutches, statusText, eggChoices, hatchTotals, hatchWindow, laysEggs, INCUBATION, speciesKey,
   eggDay, daysBetween, shortDay, sameYearRecord, saveHatchToDam, saveEggEdits } from './egg-hatch.mjs'; // T-0078：產蛋連出蛋
 import { suggestSire } from './hatch-sire.mjs'; // T-0077：出蛋登記依交配紀錄帶入公蛇
@@ -6830,6 +6831,7 @@ window.imOpenSaleCase = async (id, trigger = null) => {
     <div class="sales-case-edit"><button class="sales-next-btn" onclick="imSaleCaseAction('edit',${arg})">編輯交易資料</button></div>
     <details class="sales-case-tools"><summary>其他工具與案件管理</summary><div class="sales-case-tool-grid">
       ${r.archived?'':`<button class="action-btn" onclick="imSaleCaseAction('site',${arg})">${imSiteStatusInfo(r).label}</button>`}
+      ${site?._id?`<button class="action-btn" onclick="imSaleCaseShare(${arg})">🔗 複製官網連結</button>`:''}
       <button class="action-btn" onclick="imSaleCaseAction('label',${arg})">生成標籤圖</button><button class="action-btn" onclick="imSaleCaseAction('certificate',${arg})">購買證明</button>
       ${r.archived?`<button class="action-btn" onclick="imSaleCaseAction('restore',${arg})">還原案件</button>`:''}
       <button class="action-btn danger" onclick="imSaleCaseAction('delete',${arg})">永久刪除案件</button>
@@ -6838,6 +6840,7 @@ window.imOpenSaleCase = async (id, trigger = null) => {
   document.getElementById('im-sale-case-overlay').hidden = false;
   document.getElementById('im-sale-case-close').focus();
 };
+window.imSaleCaseShare = id => copySnakeLink(imSiteProjectionBySaleId(id)); // 視窗不關，複製完可以繼續看
 window.imSaleCaseAction = async (action, id) => {
   if (!IM.sales.some(row=>row._id===id)) return;
   imCloseSaleCase(false);

@@ -1244,7 +1244,7 @@ body:has(#admin-environment-banner) .navbar { top:var(--admin-preview-offset,44p
 .sales-case-facts dd { color:var(--brown);font-size:13px;margin:0;line-height:1.6;overflow-wrap:anywhere; }
 .sales-case-edit { padding:20px 0; }
 .sales-case-tools { border-top:1px solid #e7dfd4;padding:16px 0; }
-.sales-case-tool-grid { display:flex;gap:8px;flex-wrap:wrap;margin-top:14px; }
+.sales-case-tool-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-top:14px; }
 .sale-form-section { margin:16px 0;border:1px solid #e7dfd4;border-radius:9px;padding:14px; }
 .sale-form-section h3 { font-size:13px;color:var(--brown);margin:0 0 14px; }
 .sale-form-section[open]>.im-form-grid { margin-top:14px; }

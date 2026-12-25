@@ -6,6 +6,7 @@ import { websiteStateToken, isWebsiteStateConflict } from './website-projection.
 import { planEditConflict, resolveEditConflict, describeStateChanges, websiteStateChanges, parseWebsiteStateToken, formatStateValue } from './save-conflict.mjs';
 import { askConfirm, showAlert, askChoices } from './ui-dialog.mjs';
 import { withPrintBar } from './print-window.mjs';
+import { copySnakeLink } from './share-link.mjs';
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
 import { getFirestore, collection, addDoc, getDocs, getDoc, doc, setDoc, updateDoc, deleteDoc, query, orderBy, runTransaction, serverTimestamp } from "./firebase-bridge.mjs";
@@ -915,6 +916,7 @@ function renderSnakes() {
           <button class="action-btn" onclick="openEditModal('${s.id}')">編輯</button>
           <button class="action-btn" onclick="openStatusModal('${s.id}', '${(s.nameZh||'').replace(/'/g,'&apos;')}', '${s.status}')">狀態</button>
           <button class="action-btn" onclick="openPostModal('${s.id}')" style="color:var(--copper);border-color:rgba(181,115,58,0.4)">📢 貼文</button>
+          <button class="action-btn" onclick="copySnakeShareLink('${s.id}')">🔗 複製連結</button>
         </div>
       </div>
     </div>`;
@@ -933,6 +935,8 @@ function updateLabelPrintCount() {
   const countEl = document.getElementById('label-print-count');
   if (countEl) countEl.textContent = String(labelPrintIds.size);
 }
+
+window.copySnakeShareLink = id => copySnakeLink(allSnakes.find(s => String(s.id) === String(id)));
 
 window.toggleLabelPrintSnake = (id, checked) => {
   if (checked) labelPrintIds.add(String(id));

@@ -4691,6 +4691,11 @@ document.addEventListener('keydown', e => {
     next.hash = '';
     return next.href;
   }
+  // T-0078：給別人的連結走 /s/，貼到 LINE 會出現這隻的照片和名字（netlify/functions/snake-share.mjs）
+  function shareURL(id) {
+    const official = ['hmpythons.com','www.hmpythons.com','hmpython.netlify.app'].includes(location.hostname);
+    return `${official ? 'https://hmpythons.com' : location.origin}/s/${encodeURIComponent(String(id))}`;
+  }
   function catalogURL(hash = '#species') {
     const next = new URL(location.href);
     next.searchParams.delete('snake');
@@ -4946,10 +4951,10 @@ document.addEventListener('keydown', e => {
     if (target.closest('[data-detail-zoom]') && !target.closest('button').disabled) {
       const v=viewData(activeSnake); window.openLightbox(v.photos[detailPhoto] || v.imgUrl,`${v.name} — ${v.code}`);
     }
-    if (target.closest('[data-detail-share]')) copy(url(activeSnake.id),'已複製個體連結');
+    if (target.closest('[data-detail-share]')) copy(shareURL(activeSnake.id),'已複製個體連結');
     if (target.closest('[data-detail-inquiry]')) {
       const v=viewData(activeSnake,window._allSnakes,window._breedingGroupDocs);
-      const enquiry=`你好，我想詢問${v.partner ? '這組繁殖組中的個體' : '這隻個體'}：\n${v.name}\n編號：${v.code}\n${url(v.id)}`;
+      const enquiry=`你好，我想詢問${v.partner ? '這組繁殖組中的個體' : '這隻個體'}：\n${v.name}\n編號：${v.code}\n${shareURL(v.id)}`;
       copy(enquiry,'已複製詢問內容，可貼到 LINE');
     }
   });
