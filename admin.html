@@ -14,6 +14,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js">
 <link rel="modulepreload" href="admin-modules/catalog.mjs">
+<link rel="modulepreload" href="admin-modules/standalone-delete.mjs">
 <link rel="modulepreload" href="admin-modules/inventory.mjs">
 <link rel="modulepreload" href="admin-modules/firebase-bridge.mjs">
 <link rel="modulepreload" href="admin-modules/environment.mjs">
@@ -806,7 +807,7 @@
           一般移除個體請使用 <b>封存</b>，保留親代、後代與歷史交易關聯。<br>
           <b>已售出的個體會進入封存庫，不再出現在公／母現役清單，但親代、後代與歷史交易仍可引用。</b><br>
           銷售案件則分開管理：到貨結案後個體可封存；公基金已繳（或免繳）後，交易本身才會進入「已歸檔」。若是建立錯誤、測試資料或確定不要保留，可從銷售紀錄或資料中心按 <b>永久刪除案件</b>，會刪除銷售紀錄並同步移除官網／所有個體鏡像。<br>
-          官網 <b>snakes</b> 是公開鏡像：個體資料與售價由資料中心／銷售紀錄同步，官網本身不再提供永久刪除入口。
+          準備上架的豹紋守宮若沒有關聯紀錄，可在「所有個體」卡片按「刪除」。有銷售案件時，請從「銷售紀錄」處理。
         </div>
       </div>
 

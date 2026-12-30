@@ -8,6 +8,7 @@ import { planEditConflict, resolveEditConflict, describeStateChanges, websiteSta
 import { askConfirm, showAlert, askChoices } from './ui-dialog.mjs';
 import { withPrintBar } from './print-window.mjs';
 import { copySnakeLink } from './share-link.mjs';
+import { isReadyGecko, deleteStandaloneGecko } from './standalone-delete.mjs';
 import { twTimeMs as auctionScheduleEndMs } from './tw-date.mjs'; // 沒寫時區的結標時間一律當台灣時間；「今天要處理」用同一套
 import { initializeApp } from "./firebase-bridge.mjs";
 import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from "./firebase-bridge.mjs";
@@ -813,6 +814,8 @@ function renderSnakes() {
     document.getElementById('list-sub').textContent = `共 ${filtered.length} 隻個體`;
   }
 
+  updateLabelPrintCount();
+  updateConsignmentSelectCount();
   if (visibleSnakes.length === 0 && groups.length === 0) {
     grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:48px;color:var(--muted);font-size:14px;">沒有個體</div>';
     return;
@@ -893,7 +896,7 @@ function renderSnakes() {
     </div>`;
   }).join('');
 
-  const snakeCards = visibleSnakes.map(s => {
+  const snakeCards = visibleSnakes.map((s, index) => {
     const badgeClass = s.status === 'ready' ? 'status-ready' : ['sale','reserved'].includes(s.status) ? 'status-sale' : s.status === 'auction' ? 'status-auction' : 'status-sold';
     const badgeText = s.status === 'ready' ? '準備上架' : s.status === 'reserved' ? '保留中' : s.status === 'sale' ? '待售中' : s.status === 'auction' ? '競標中' : '已售出';
     const tags = (s.tags || []).map(t => `<span class="tag">${t}</span>`).join('');
@@ -935,15 +938,19 @@ function renderSnakes() {
           <button class="action-btn" onclick="openStatusModal('${s.id}', '${(s.nameZh||'').replace(/'/g,'&apos;')}', '${s.status}')">狀態</button>
           <button class="action-btn" onclick="openPostModal('${s.id}')" style="color:var(--copper);border-color:rgba(181,115,58,0.4)">📢 貼文</button>
           <button class="action-btn" onclick="copySnakeShareLink('${s.id}')">🔗 複製連結</button>
+          ${!bgSelectionMode && isReadyGecko(s) && !groupedIds.has(String(s.id))
+            ? `<button type="button" class="action-btn danger" style="grid-column:1/-1;scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom))" data-delete-gecko="${index}">刪除</button>` : ''}
         </div>
       </div>
     </div>`;
   }).join('');
 
   grid.innerHTML = groupCards + snakeCards;
+  grid.querySelectorAll('[data-delete-gecko]').forEach(button => {
+    const snake = visibleSnakes[Number(button.dataset.deleteGecko)];
+    button.onclick = () => confirmGeckoDelete(snake, button);
+  });
   bgUpdateSelectionBar();
-  updateLabelPrintCount();
-  updateConsignmentSelectCount();
 }
 
 function updateLabelPrintCount() {
@@ -2216,78 +2223,36 @@ window.closeModal = () => { document.getElementById('modal-overlay').classList.r
 
 // 「所有個體」不再提供獨立隱藏／還原；顯示狀態由銷售紀錄與官網設定統一管理。
 
-window.goToSaleRecordFromSnake = async (saleDocId, searchText='') => {
-  closeModal();
-  const salesBtn=[...document.querySelectorAll('.sidebar-btn')].find(b=>(b.getAttribute('onclick')||'').includes("showPage('im-sales'"));
-  showPage('im-sales', salesBtn || null);
-  const archiveSel=document.getElementById('im-f-sales-archive');
-  if(archiveSel) archiveSel.value='all';
-  const q=document.getElementById('im-q-sales');
-  if(q) q.value=searchText||'';
-  await imLoadAndRender('sales');
-  if(q && !q.value){
-    const r=(IM.sales||[]).find(x=>String(x._id)===String(saleDocId));
-    if(r){
-      q.value=r.saleId||r.gene||'';
-      imRenderTable('sales');
+let geckoDeletePending = false;
+async function confirmGeckoDelete(snake, button) {
+  if (geckoDeletePending || !button.isConnected) return;
+  geckoDeletePending = true;
+  button.disabled = true;
+  button.textContent = '核對中…';
+  try {
+    const result = await deleteStandaloneGecko({ sdk: reliabilitySDK, db, snake, ask: askConfirm });
+    if (result.kind === 'cancelled') return;
+    if (result.kind === 'sale') {
+      const message = '這個編號有銷售紀錄，已保留守宮。\n請先核對案件明細。\n\n' + snake.code;
+      if (await askConfirm(message, { ok: '查看銷售案件' })) {
+        await window.imLoadSalesFast(true);
+        await window.imOpenSaleCase(result.id, button);
+      }
+      return;
     }
-  }
-};
-
-window.confirmPermanentSnakeDelete = (id) => {
-  const s=allSnakes.find(x=>String(x.id)===String(id));
-  if(!s)return;
-  const linked=!!(s.fromIM===true && s.imSaleId);
-  const safeName=(s.nameZh||s.morph||s.code||'這筆個體').replace(/</g,'&lt;');
-  if(linked){
-    document.getElementById('modal-body').innerHTML=`
-      <div class="modal-title" style="color:#8b0000">請從銷售紀錄刪除</div>
-      <p style="font-size:13px;line-height:1.8;color:var(--text)">
-        <b>${safeName}</b> 是由「銷售紀錄」同步建立的個體資料。<br>
-        要把這筆資料完整拿掉，必須從銷售紀錄永久刪除；刪除後，「所有個體」中的同步資料也會一起移除。
-      </p>
-      <div style="padding:10px 12px;background:#fff5ef;border:1px solid #e9c7b5;border-radius:6px;font-size:11px;line-height:1.7;color:#7b3a20;margin-bottom:14px">
-        ⚠️ 這裡不再提供直接刪除同步鏡像，避免銷售紀錄仍存在時資料被重新建立。
-      </div>
-      <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-        <button class="cancel-btn" onclick="closeModal()">取消</button>
-        <button class="confirm-btn" onclick="goToSaleRecordFromSnake('${String(s.imSaleId).replace(/'/g,"\\'")}','${String(s.code||'').replace(/'/g,"\\'")}')">前往銷售紀錄</button>
-      </div>`;
-    document.getElementById('modal-overlay').classList.add('show');
-    return;
-  }
-  document.getElementById('modal-body').innerHTML=`
-    <div class="modal-title" style="color:#8b0000">永久刪除</div>
-    <p style="font-size:13px;line-height:1.8;color:var(--text)">
-      確定永久刪除 <b>${safeName}</b> 嗎？<br>
-      此操作無法復原。
-    </p>
-    <div class="modal-actions" style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
-      <button class="cancel-btn" onclick="closeModal()">取消</button>
-      <button class="confirm-btn" style="background:#8b0000" onclick="permanentDeleteSnake('${id}')">永久刪除</button>
-    </div>`;
-  document.getElementById('modal-overlay').classList.add('show');
-};
-
-window.permanentDeleteSnake = async (id) => {
-  const s=allSnakes.find(x=>String(x.id)===String(id));
-  if(!s)return;
-  if(s.fromIM===true && s.imSaleId){
-    showToast('⚠️ 同步個體請從「銷售紀錄」永久刪除');
-    return;
-  }
-  try{
-    await deleteDoc(doc(db,'snakes',id));
-    allSnakes=allSnakes.filter(x=>String(x.id)!==String(id));
-    window.allSnakes=allSnakes;
-    closeModal();
+    if (result.kind !== 'deleted') return;
+    allSnakes = allSnakes.filter(item => item.id !== snake.id);
+    window.allSnakes = allSnakes;
     renderSnakes();
-    showToast('🗑️ 已永久刪除這筆所有個體資料');
-  }catch(e){
-    console.error(e);
-    showToast('❌ 永久刪除失敗：'+e.message);
+    showToast('已刪除守宮 ' + snake.code);
+  } catch (error) {
+    await showAlert('無法刪除守宮 ' + snake.code + '\n' + error.message);
+  } finally {
+    geckoDeletePending = false;
+    button.disabled = false;
+    button.textContent = '刪除';
   }
-};
+}
 
 // ── POST MODAL ─────────────────────────────────────
 const LINE_INVITE = 'https://line.me/ti/g2/snAAggkOml4oh5TqqSyDUiN6yVpuIjB6-BDUkA?utm_source=invitation&utm_medium=link_copy&utm_campaign=default';

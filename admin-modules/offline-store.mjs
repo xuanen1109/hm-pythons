@@ -35,6 +35,11 @@ export function previewFixtures({ withSaleExample = false, withWorkspaceExamples
     fixtures.docs['im_sales/demo-sale'] = { owner: '宣恩', saleId: 'TEST260904#1-01', gene: 'Normal', species: '球蟒', sex: 'M', nameZh: '測試公蛇 A', birth: '2026/09/04', cost: 500, price: 2000, fund: 150, status: '待售', delivery: '未交付', fundPaid: false, source: '品牌自繁', createdAt: { __previewTimestamp: 1800000000000 } };
   }
   if (withWorkspaceExamples) {
+    fixtures.docs['snakes/demo-gecko'] = {
+      ...snake('TEST260000#0-06', 'F', '測試豹紋守宮 W&Y', 1200),
+      species: 'leopard_gecko', status: 'ready', publicVisible: false,
+      nameEn: 'Leopard Gecko', morph: 'W&Y', tags: ['W&Y'], sire: '', dam: ''
+    };
     const examples = [
       ['reserved','TEST261001#1-01','測試保留案件',2100,500,'待售','reserved',1900,false,'','未交付',false],
       ['receipt','TEST261001#1-02','測試待收款案件',1400,500,'待售','sold',1400,true,'','未交付',false],
