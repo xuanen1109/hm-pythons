@@ -2,6 +2,7 @@ import './catalog.mjs'; // Initialize the shared app and page helpers before inv
 import * as inventorySDK from './firebase-bridge.mjs';
 import { createHatchOnce } from './reliability.mjs';
 import { saleFund, saleMoney, saveSalesEdit } from './sale-pricing.mjs';
+import { readFundEntries, changeFundEntry, fundTotals } from './fund-ledger.mjs';
 import { syncWebsiteProjection, websiteStateToken } from './website-projection.mjs';
 import { salesStage, SALES_STAGES, nextSalesEdit } from './sales-workflow.mjs';
 import { askConfirm, showAlert } from './ui-dialog.mjs';
@@ -716,7 +717,6 @@ function imFundOwnerSummaryHtml() {
     </div>`}).join('')}</div>
   </div>`;
 }
-let IM_FUND_EXPENSES=[];
 function fmtMoney(n) { return n!=null&&n!==''?'NT$'+Number(n).toLocaleString():'—'; }
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;').replace(/</g,'&lt;'); }
 function isLow(r, p) { return r.weeklyUse>0 && r.stock < p.保險庫存週*r.weeklyUse; }
@@ -1297,46 +1297,85 @@ window.imPrintConsignmentLabels=(batchId)=>{
 
 
 // ── FUND MANAGEMENT (isolated; never blocks sales loading) ───────────────
-async function imLoadFundExpensesOnly() {
-  IM_FUND_EXPENSES=[];
-  const warn=document.getElementById('im-fund-load-warning');
-  try {
-    const d=await getDoc(doc(db2,COL.foodParams,'宣恩'));
-    // 沿用既有可讀寫的成員文件，避免建立新的 Firestore document ID 被規則擋下。
-    const data=d.exists()?d.data():{};
-    IM_FUND_EXPENSES=Array.isArray(data?.fundExpenses)?data.fundExpenses:[];
-    if(warn){warn.style.display='none';warn.textContent='';}
-  } catch(e) {
-    console.error('[fund] expense load failed',e);
-    if(warn){warn.style.display='block';warn.textContent='⚠️ 支出資料暫時無法讀取，但銷售紀錄與繳納狀態不受影響：'+e.message;}
-  }
-}
-function imFundFullStats(){
-  const s=imFundSalesStats();
-  const expenses=(IM_FUND_EXPENSES||[]).reduce((n,r)=>n+(Number(r.amount)||0),0);
-  return {...s,expenses,balance:s.paid-expenses};
-}
-window.imLoadFundPage=async()=>{
-  try { await imLoadSalesFast(false); } catch(e) { console.error('[fund] core load failed',e); window.showToast('❌ 公基金頁銷售資料載入失敗：'+e.message); }
-  await imLoadFundExpensesOnly();
+const fundDb = { sdk: inventorySDK, db: db2 };
+const fundNames = { income: '收入', expense: '支出' };
+let fundRows = { income: null, expense: null };
+let fundFilter = 'all', fundLoading = 0, fundBusy = false, fundSalesReady = false;
+
+window.imLoadFundPage = async () => {
+  const load = ++fundLoading;
+  const warn = document.getElementById('im-fund-load-warning');
+  warn.hidden = true;
+  document.getElementById('im-add-income').disabled = true;
+  document.getElementById('im-add-expense').disabled = true;
+  document.getElementById('im-table-fund').innerHTML = '<tbody><tr><td colspan="6">讀取中…</td></tr></tbody>';
+  document.getElementById('im-fund-balance-summary').replaceChildren();
+  const [sales, income, expense] = await Promise.allSettled([
+    imLoadSalesFast(false),
+    readFundEntries({ ...fundDb, kind: 'income' }),
+    readFundEntries({ ...fundDb, kind: 'expense' })
+  ]);
+  if (load !== fundLoading) return;
+  fundSalesReady = sales.status === 'fulfilled';
+  fundRows = { income: income.value ?? null, expense: expense.value ?? null };
+  const failed = [!fundSalesReady && '銷售繳款', !fundRows.income && '收入', !fundRows.expense && '支出'].filter(Boolean);
+  warn.hidden = !failed.length;
+  warn.querySelector('span').textContent = failed.join('、') + '讀取失敗，暫不顯示餘額。';
   imRenderFundPage();
 };
-window.imRenderFundPage=()=>{
-  const st=imFundFullStats();
-  const ownerWrap=document.getElementById('im-fund-owner-summary');
-  if(ownerWrap) ownerWrap.innerHTML=imFundOwnerSummaryHtml();
-  const bal=document.getElementById('im-fund-balance-summary');
-  if(bal) bal.innerHTML=[
-    {l:'應繳總額',v:fmtMoney(st.due)},
-    {l:'實收總額',v:fmtMoney(st.paid),c:'#2a6b3a'},
-    {l:'支出總額',v:fmtMoney(st.expenses),c:'#8b5e10'},
-    {l:'目前餘額',v:fmtMoney(st.balance),c:st.balance>=0?'#2a6b3a':'#8b0000'},
-  ].map(k=>`<div class="im-kpi"><div class="im-kpi-label">${k.l}</div><div class="im-kpi-value" style="font-size:18px;${k.c?'color:'+k.c:''}">${k.v}</div></div>`).join('');
-  const rows=[...(IM_FUND_EXPENSES||[])].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-  const count=document.getElementById('im-fund-expense-count'); if(count) count.textContent=`共 ${rows.length} 筆支出`;
-  const table=document.getElementById('im-table-fund-expenses');
-  if(table) table.innerHTML=`<thead><tr><th>日期</th><th>金額</th><th>用途</th><th>經手人</th><th>備註</th><th>操作</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.date||'—')}</td><td style="font-weight:700;color:#8b5e10">${fmtMoney(r.amount)}</td><td>${esc(r.purpose||'')}</td><td>${r.handler?ownerSpan(r.handler):'—'}</td><td style="font-size:11px;color:var(--muted)">${esc(r.note||'—')}</td><td><button class="action-btn" onclick="imOpenFundExpense('${r._id}')">編輯</button><button class="action-btn danger" onclick="imDeleteFundExpense('${r._id}')">刪除</button></td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--muted)">尚無支出紀錄</td></tr>'}</tbody>`;
+
+window.imRenderFundPage = () => {
+  const sales = fundSalesReady ? imFundSalesStats() : null;
+  const st = fundTotals(sales?.paid, fundRows.income, fundRows.expense);
+  document.getElementById('im-fund-owner-summary').innerHTML = sales ? imFundOwnerSummaryHtml() : '';
+  document.getElementById('im-fund-balance-summary').innerHTML = [
+    ['銷售應繳', sales?.due],
+    ['銷售已繳', sales?.paid, 'fund-in'],
+    ['其他收入', st.other, 'fund-in'],
+    ['支出總額', st.spent, 'fund-out'],
+    ['目前餘額', st.balance, st.balance < 0 ? 'fund-negative' : '']
+  ].map(([label, value, tone = '']) => `<div class="im-kpi">
+    <div class="im-kpi-label">${label}</div><div class="im-kpi-value ${tone}">${fmtMoney(value)}</div>
+    ${label === '目前餘額' && st.received !== null ? `<div class="im-kpi-sub">總收入 ${fmtMoney(st.received)}</div>` : ''}
+  </div>`).join('');
+  for (const kind of Object.keys(fundNames)) {
+    document.getElementById('im-add-' + kind).disabled = fundBusy || !fundRows[kind];
+  }
+  renderFundEntries();
 };
+
+function renderFundEntries() {
+  const entries = Object.keys(fundNames)
+    .filter(kind => fundFilter === 'all' || kind === fundFilter)
+    .flatMap(kind => (fundRows[kind] || []).map(row => ({ kind, row })))
+    .sort((a, b) => String(b.row.date).localeCompare(String(a.row.date)) ||
+      String(b.row.createdAt || '').localeCompare(String(a.row.createdAt || '')));
+  const missing = fundFilter === 'all' ? !fundRows.income || !fundRows.expense : !fundRows[fundFilter];
+  document.getElementById('im-fund-count').textContent = missing ? '' : entries.length + ' 筆';
+  document.querySelectorAll('[data-fund-filter]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.fundFilter === fundFilter));
+    button.onclick = () => { fundFilter = button.dataset.fundFilter; renderFundEntries(); };
+  });
+  const table = document.getElementById('im-table-fund');
+  const empty = missing ? '明細尚未完整載入' : '尚無' + (fundNames[fundFilter] || '手動收支') + '紀錄';
+  table.innerHTML = `<thead><tr><th>日期</th><th>金額</th><th>來源／用途</th><th>經手人</th><th>備註</th><th>操作</th></tr></thead>
+    <tbody>${entries.map(({kind, row}, index) => `<tr>
+      <td>${esc(row.date || '—')}</td>
+      <td class="${kind === 'income' ? 'fund-in' : 'fund-out'}"><strong>${fundNames[kind]} ${kind === 'income' ? '+' : '−'}${fmtMoney(row.amount)}</strong></td>
+      <td>${esc(row.purpose)}</td><td>${row.handler ? ownerSpan(esc(row.handler)) : '—'}</td>
+      <td>${esc(row.note || '—')}</td>
+      <td><button type="button" class="action-btn" data-edit="${index}">編輯</button>
+        <button type="button" class="action-btn danger" data-remove="${index}">刪除</button></td></tr>`).join('') ||
+      `<tr><td class="fund-empty" colspan="6">${empty}</td></tr>`}</tbody>`;
+  table.onclick = event => {
+    const button = event.target.closest('button');
+    if (!button || fundBusy) return;
+    const { kind, row } = entries[button.dataset.edit ?? button.dataset.remove];
+    if (button.hasAttribute('data-edit')) openFundForm(kind, row);
+    else deleteFundRow(kind, row);
+  };
+}
+
 window.imToggleFundPaid=async(id)=>{
   const r=(IM.sales||[]).find(x=>x._id===id); if(!r||r.status!=='到貨、結案')return;
   const next=r.fundPaid!==true;
@@ -1355,46 +1394,76 @@ window.imToggleFundPaid=async(id)=>{
     if(document.getElementById('page-im-fund')?.classList.contains('active')) imRenderFundPage();
   }catch(e){window.showToast('❌ 更新失敗：'+e.message);}
 };
-window.imOpenFundExpense=(id='')=>{
-  const r=(IM_FUND_EXPENSES||[]).find(x=>x._id===id)||{}; const today=todayTW();
-  document.getElementById('im-modal-body').innerHTML=`<div class="im-modal-title">${id?'編輯':'新增'}公基金支出</div><div class="im-form-grid"><div class="form-group"><label class="form-label">日期 *</label><input class="form-input" type="date" id="im-f-fund-exp-date" value="${esc(r.date||today)}"></div><div class="form-group"><label class="form-label">金額 (NT$) *</label><input class="form-input" type="number" min="1" id="im-f-fund-exp-amount" value="${r.amount||''}"></div><div class="form-group im-form-full"><label class="form-label">用途 *</label><input class="form-input" id="im-f-fund-exp-purpose" value="${esc(r.purpose||'')}"></div><div class="form-group"><label class="form-label">經手人</label><select class="form-select" id="im-f-fund-exp-handler"><option value="">未指定</option>${['有剛','宣恩','Neil'].map(o=>`<option ${r.handler===o?'selected':''}>${o}</option>`).join('')}</select></div><div class="form-group im-form-full"><label class="form-label">備註</label><input class="form-input" id="im-f-fund-exp-note" value="${esc(r.note||'')}"></div></div><div class="im-form-actions"><button class="im-btn-cancel" onclick="imCloseModal()">取消</button><button class="submit-btn" style="width:auto;padding:8px 24px" onclick="imSaveFundExpense('${id}')">儲存</button></div>`;
+window.imOpenFundIncome = () => openFundForm('income');
+window.imOpenFundExpense = () => openFundForm('expense');
+function openFundForm(kind, original) { const today=todayTW();
+  if (fundBusy || !fundRows[kind]) return;
+  const row = original || {};
+  const label = fundNames[kind];
+  const income = kind === 'income';
+  const id = original ? row._id : 'fund_' + crypto.randomUUID();
+  const body = document.getElementById('im-modal-body');
+  body.innerHTML = `<form id="fund-entry-form">
+    <div class="im-modal-title">${original ? '編輯' : '新增'}公基金${label}</div>
+    ${income ? '<p class="fund-hint">已在銷售紀錄標記「已繳」的款項會自動計入，請勿重複登記。</p>' : ''}
+    <div class="im-form-grid">
+      <div class="form-group"><label class="form-label" for="fund-date">日期 *</label>
+        <input class="form-input" id="fund-date" name="date" type="date" required value="${esc(row.date || today)}"></div>
+      <div class="form-group"><label class="form-label" for="fund-amount">金額（NT$）*</label>
+        <input class="form-input" id="fund-amount" name="amount" type="number" inputmode="numeric" min="1" step="1" required value="${esc(row.amount)}"></div>
+      <div class="form-group"><label class="form-label" for="fund-purpose">${income ? '收入來源' : '支出用途'} *</label>
+        <input class="form-input" id="fund-purpose" name="purpose" required value="${esc(row.purpose)}" placeholder="${income ? '例如 贊助款、利息' : '例如 耗材、運費'}"></div>
+      <div class="form-group"><label class="form-label" for="fund-handler">經手人</label>
+        <select class="form-select" id="fund-handler" name="handler"><option value="">未指定</option>
+        ${['有剛','宣恩','Neil'].map(o => `<option ${row.handler === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div class="form-group im-form-full"><label class="form-label" for="fund-note">備註</label>
+        <input class="form-input" id="fund-note" name="note" value="${esc(row.note)}"></div>
+    </div>
+    <div role="alert" class="fund-negative"></div>
+    <div class="im-form-actions">
+      <button type="button" class="im-btn-cancel" onclick="imCloseModal()">取消</button>
+      <button type="submit" class="submit-btn ${income ? 'fund-income-btn' : ''}">儲存</button>
+    </div>
+  </form>`;
+  const form = body.querySelector('form');
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (fundBusy) return;
+    const input = Object.fromEntries(new FormData(form));
+    form.querySelector('[role=alert]').textContent = '';
+    form.querySelectorAll('button').forEach(btn => btn.disabled = true);
+    try {
+      await writeFundRow({ kind, id, original, input });
+      if (form.isConnected) imCloseModal();
+      window.showToast('✅ ' + label + '已儲存');
+    } catch (error) {
+      form.querySelector('[role=alert]').textContent = error.message;
+      form.querySelectorAll('button').forEach(btn => btn.disabled = false);
+    }
+  };
   document.getElementById('im-modal-overlay').classList.add('show');
-};
-window.imSaveFundExpense=async(id='')=>{
-  const date=document.getElementById('im-f-fund-exp-date')?.value||''; const amount=parseInt(document.getElementById('im-f-fund-exp-amount')?.value)||0; const purpose=document.getElementById('im-f-fund-exp-purpose')?.value.trim()||''; const handler=document.getElementById('im-f-fund-exp-handler')?.value||''; const note=document.getElementById('im-f-fund-exp-note')?.value.trim()||'';
-  if(!date||amount<=0||!purpose){window.showToast('❌ 請填日期、金額與用途');return;}
-  const old=[...(IM_FUND_EXPENSES||[])];
-  const data={date,amount,purpose,handler,note,updatedAt:new Date().toISOString()};
-  if(id){const i=IM_FUND_EXPENSES.findIndex(x=>x._id===id);if(i>=0)IM_FUND_EXPENSES[i]={...IM_FUND_EXPENSES[i],...data};}
-  else IM_FUND_EXPENSES.push({_id:'fund_'+Date.now().toString(36),...data,createdAt:new Date().toISOString()});
-  try{
-    await setDoc(doc(db2,COL.foodParams,'宣恩'),{
-      fundExpenses:IM_FUND_EXPENSES,
-      fundExpensesUpdatedAt:new Date().toISOString()
-    },{merge:true});
-    imCloseModal(); imRenderFundPage(); window.showToast('✅ 支出已儲存');
-  }catch(e){
-    IM_FUND_EXPENSES=old;
-    console.error('[fund] expense save failed',e);
-    window.showToast('❌ 支出儲存失敗：'+e.message);
+}
+
+async function writeFundRow(change) {
+  fundBusy = true;
+  try {
+    fundRows[change.kind] = await changeFundEntry({ ...fundDb, ...change });
+    if (!change.remove && fundFilter !== change.kind) fundFilter = 'all';
+  } finally {
+    fundBusy = false;
+    imRenderFundPage();
   }
-};
-window.imDeleteFundExpense=async(id)=>{
-  if(!await askConfirm('確定刪除此筆支出？'))return;
-  const old=[...(IM_FUND_EXPENSES||[])];
-  IM_FUND_EXPENSES=IM_FUND_EXPENSES.filter(x=>x._id!==id);
-  try{
-    await setDoc(doc(db2,COL.foodParams,'宣恩'),{
-      fundExpenses:IM_FUND_EXPENSES,
-      fundExpensesUpdatedAt:new Date().toISOString()
-    },{merge:true});
-    imRenderFundPage(); window.showToast('✅ 支出已刪除');
-  }catch(e){
-    IM_FUND_EXPENSES=old;
-    console.error('[fund] expense delete failed',e);
-    window.showToast('❌ 刪除失敗：'+e.message);
-  }
-};
+}
+
+async function deleteFundRow(kind, original) {
+  const label = fundNames[kind];
+  if (!await askConfirm(`確定刪除這筆${label}？\n${original.date}　${original.purpose}\n${fmtMoney(original.amount)}`,
+    { ok: '刪除' })) return;
+  try {
+    await writeFundRow({ kind, id: original._id, original, remove: true });
+    window.showToast('✅ ' + label + '已刪除');
+  } catch (error) { await showAlert('刪除失敗，' + error.message); }
+}
 
 // ── FOOD DRAG MODE ───────────────────────────────
 window._imFoodDragMode = false;
@@ -3080,8 +3149,9 @@ window.imSaveFoodParams = async (owner) => {
   const g = x => document.getElementById(x);
   const data = { 保險庫存週:parseInt(g('im-fp-safe').value)||4, 多叫數量週:parseInt(g('im-fp-extra').value)||3, 冰箱容量:parseInt(g('im-fp-fridge').value)||30, 盤點日期:g('im-fp-date').value };
   try {
-    await setDoc(doc(db2, COL.foodParams, owner), data);
-    IM.foodParams[owner] = data;
+    // 庫存參數與舊公基金支出共用文件，保留不屬於這份表單的欄位。
+    await setDoc(doc(db2, COL.foodParams, owner), data, { merge: true });
+    IM.foodParams[owner] = { ...IM.foodParams[owner], ...data };
     window.showToast('✅ 儲存成功！');
     imCloseModal();
     imRenderFood();

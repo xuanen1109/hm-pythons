@@ -16,6 +16,7 @@
 <link rel="modulepreload" href="admin-modules/catalog.mjs">
 <link rel="modulepreload" href="admin-modules/standalone-delete.mjs">
 <link rel="modulepreload" href="admin-modules/inventory.mjs">
+<link rel="modulepreload" href="admin-modules/fund-ledger.mjs">
 <link rel="modulepreload" href="admin-modules/firebase-bridge.mjs">
 <link rel="modulepreload" href="admin-modules/environment.mjs">
 <link rel="modulepreload" href="admin-modules/offline-store.mjs">
@@ -959,11 +960,13 @@
 
       <!-- IM: FUND -->
       <div class="page" id="page-im-fund">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <div class="fund-header">
           <div class="page-title">🏦 公基金</div>
-          <button class="submit-btn" style="width:auto;padding:8px 20px" onclick="imOpenFundExpense()">＋ 新增支出</button>
+          <div class="fund-actions">
+            <button class="submit-btn fund-income-btn" type="button" id="im-add-income" onclick="imOpenFundIncome()" disabled>＋ 新增收入</button>
+            <button class="submit-btn" type="button" id="im-add-expense" onclick="imOpenFundExpense()" disabled>＋ 新增支出</button>
+          </div>
         </div>
-        <div class="page-sub">公基金繳納、實收與支出管理</div>
         <div style="background:white;border:1px solid rgba(181,115,58,0.12);border-radius:8px;padding:14px 16px;margin-bottom:16px">
           <div style="font-size:12px;font-weight:700;color:var(--brown);margin-bottom:10px">🏦 公基金帳戶</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
@@ -975,14 +978,20 @@
           </div>
         </div>
         <div id="im-fund-owner-summary" style="margin-bottom:16px"></div>
-        <div id="im-fund-balance-summary" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px"></div>
-        <div id="im-fund-load-warning" style="display:none;margin-bottom:12px;padding:10px 12px;background:#fff7e8;border:1px solid #ecd5ad;border-radius:6px;font-size:11px;color:#8b5e10"></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-          <div style="font-size:16px;font-weight:700;color:var(--brown)">支出明細</div>
-          <div id="im-fund-expense-count" style="font-size:11px;color:var(--muted)"></div>
+        <div id="im-fund-load-warning" role="status" hidden>
+          <span></span> <button type="button" class="action-btn" onclick="imLoadFundPage()">重新讀取</button>
+        </div>
+        <div id="im-fund-balance-summary" aria-live="polite"></div>
+        <div class="fund-header">
+          <h2>收支明細 <span id="im-fund-count"></span></h2>
+          <div class="fund-filters" role="group" aria-label="篩選手動收支">
+            <button type="button" data-fund-filter="all" aria-pressed="true">全部</button>
+            <button type="button" data-fund-filter="income" aria-pressed="false">收入</button>
+            <button type="button" data-fund-filter="expense" aria-pressed="false">支出</button>
+          </div>
         </div>
         <div style="background:white;border:1px solid rgba(181,115,58,0.12);border-radius:8px;overflow:auto">
-          <table class="im-table" id="im-table-fund-expenses"></table>
+          <table class="im-table" id="im-table-fund" aria-label="手動登記的收入與支出"></table>
         </div>
       </div>
 

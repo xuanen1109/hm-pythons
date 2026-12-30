@@ -1501,3 +1501,39 @@ ol.backup-note{padding-left:20px}
 .today-row b{display:block;font-size:14px;line-height:1.5;color:var(--brown);overflow-wrap:anywhere}
 .today-row span{display:block;margin-top:2px;font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 @media (hover:hover){.today-chip:hover{border-color:var(--copper)}.today-row:hover b{text-decoration:underline;text-underline-offset:3px}}
+
+/* 公基金 */
+.fund-header,.fund-actions,.fund-filters{display:flex;align-items:center;gap:8px}
+.fund-header{justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.fund-header .page-title,.fund-header h2{margin:0}
+.fund-header h2{color:var(--brown);font-size:16px}
+#im-fund-count{font-size:12px;color:var(--muted);font-weight:400}
+.fund-actions .submit-btn,#fund-entry-form .submit-btn{width:auto;padding:8px 17px}
+.submit-btn.fund-income-btn{background:#285f46;color:#fff}
+.submit-btn.fund-income-btn:hover{background:#194a34}
+.fund-filters{padding:3px;background:#eae1d7;border-radius:10px;gap:2px}
+.fund-filters button{font:inherit;font-size:12px;font-weight:600;padding:7px 14px;
+  color:#735e4f;border:0;background:none;border-radius:8px;cursor:pointer}
+.fund-filters button[aria-pressed=true]{color:var(--brown);background:white;box-shadow:0 1px 4px #452f2317}
+#im-fund-balance-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:22px}
+#im-fund-balance-summary .im-kpi-value{font-size:18px;overflow-wrap:anywhere}
+#im-fund-balance-summary .im-kpi:last-child{background:#fffaf1;border-color:#ddc7ab}
+#im-table-fund td{overflow-wrap:anywhere}
+#im-table-fund .fund-empty{text-align:center;padding:24px;color:var(--muted);justify-content:center}
+.fund-in{color:#27623f}
+.fund-out{color:#915813}
+.fund-negative{color:#970e00;font-size:13px}
+.fund-hint,#im-fund-load-warning{margin:0 0 16px;padding:10px 12px;border-radius:8px;
+  line-height:1.6;background:#f8f3e9;color:#755021;font-size:13px}
+@media(max-width:1050px){
+  #im-fund-balance-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #im-fund-balance-summary .im-kpi:last-child{grid-column:1/-1}
+}
+@media(max-width:768px){
+  .fund-actions{width:100%}
+  .fund-actions .submit-btn{flex:1;padding:8px}
+  .fund-filters button{min-height:38px;padding:6px 10px}
+  #im-fund-owner-summary > div > div:last-child{grid-template-columns:1fr!important}
+  #im-fund-owner-summary > div > div:last-child > div{display:flex;align-items:center;gap:13px}
+  #im-table-fund .fund-empty::before{display:none}
+}
