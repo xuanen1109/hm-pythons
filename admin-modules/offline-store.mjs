@@ -35,6 +35,11 @@ export function previewFixtures({ withSaleExample = false, withWorkspaceExamples
     fixtures.docs['im_sales/demo-sale'] = { owner: '宣恩', saleId: 'TEST260904#1-01', gene: 'Normal', species: '球蟒', sex: 'M', nameZh: '測試公蛇 A', birth: '2026/09/04', cost: 500, price: 2000, fund: 150, status: '待售', delivery: '未交付', fundPaid: false, source: '品牌自繁', createdAt: { __previewTimestamp: 1800000000000 } };
   }
   if (withWorkspaceExamples) {
+    fixtures.docs['snakes/demo-gecko'] = {
+      ...snake('TEST260000#0-06', 'F', '測試豹紋守宮 W&Y', 1200),
+      species: 'leopard_gecko', status: 'ready', publicVisible: false,
+      nameEn: 'Leopard Gecko', morph: 'W&Y', tags: ['W&Y'], sire: '', dam: ''
+    };
     const examples = [
       ['reserved','TEST261001#1-01','測試保留案件',2100,500,'待售','reserved',1900,false,'','未交付',false],
       ['receipt','TEST261001#1-02','測試待收款案件',1400,500,'待售','sold',1400,true,'','未交付',false],
@@ -92,7 +97,15 @@ export function createOfflineSDK({ storage, key = STORE_KEY, fixtures = previewF
       const state = read(); let writing = false;
       const tx = {
         get: async ref => { if (writing) throw new Error('交易必須先完成讀取，再寫入'); return snapshot(ref, state); },
-        set: (ref, data, options) => { writing = true; state.docs[ref.path] = options?.merge ? { ...state.docs[ref.path], ...materialize(data) } : materialize(data); return tx; },
+        set: (ref, data, options) => {
+          writing = true;
+          const next = options?.merge ? { ...state.docs[ref.path], ...materialize(data) } : materialize(data);
+          for (const [name, value] of Object.entries(data)) if (value?.__deleteField) {
+            if (!options?.merge) throw new Error('只有更新既有文件才能拿掉欄位');
+            delete next[name];
+          }
+          state.docs[ref.path] = next; return tx;
+        },
         update: (ref, data) => { if (!Object.hasOwn(state.docs, ref.path)) throw new Error('找不到文件：' + ref.path); return tx.set(ref, data, { merge: true }); },
         delete: ref => { writing = true; delete state.docs[ref.path]; return tx; }
       };
@@ -116,6 +129,7 @@ export function createOfflineSDK({ storage, key = STORE_KEY, fixtures = previewF
     where: (field, op, value) => ({ type: 'where', field, op, value }),
     getDoc: async ref => snapshot(ref, read()), getDocs: async target => querySnapshot(target),
     serverTimestamp: () => ({ __serverTimestamp: true }),
+    deleteField: () => ({ __deleteField: true }),
     runTransaction,
     setDoc: (ref, data, options) => runTransaction(ref.db, async tx => { tx.set(ref, data, options); }),
     updateDoc: (ref, data) => runTransaction(ref.db, async tx => { tx.update(ref, data); }),

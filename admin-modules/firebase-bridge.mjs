@@ -39,5 +39,6 @@ export const {
   onSnapshot,
   runTransaction,
   writeBatch,
-  serverTimestamp
+  serverTimestamp,
+  deleteField
 } = api;

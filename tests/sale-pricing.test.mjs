@@ -25,7 +25,7 @@ test('sale -> sold atomically snapshots discounted price, original price, and re
   const x = setup();
   await x.sell();
   const snake = await x.read('snakes/demo-male'), sale = await x.read('im_sales/demo-sale');
-  assert.equal(snake.status, 'sold'); assert.equal(snake.soldPrice, 1500);
+  assert.equal(snake.status, 'sold'); assert.equal(snake.soldPrice, undefined); // T-0079: the public list never carries it
   assert.equal(sale.price, 1500); assert.equal(sale.saleListPrice, 2000);
   assert.equal(sale.fund, 100); assert.equal(sale.status, '待售');
   assert.equal(sale.fundPaid, false); assert.ok(sale.salePriceCapturedAt);
@@ -67,7 +67,7 @@ test('repeated or simultaneous sold submissions do not replace a saved price or 
   await Promise.all([x.sell(1500, confirmation), x.sell(1500, confirmation)]);
   await x.write('snakes/demo-male', { specialPrice: '500' });
   await x.sell(500);
-  assert.equal((await x.read('snakes/demo-male')).soldPrice, 1500);
+  assert.equal((await x.read('snakes/demo-male')).soldPrice, undefined);
   assert.equal((await x.read('im_sales/demo-sale')).price, 1500);
 });
 
@@ -78,7 +78,7 @@ test('already collected or closed manual prices are preserved instead of replace
     await x.sell(1500);
     const sale = await x.read('im_sales/demo-sale');
     assert.equal(sale.price, 1230); assert.equal(sale.fund, 73); assert.equal(sale.fundPaid, true);
-    assert.equal((await x.read('snakes/demo-male')).soldPrice, 1230);
+    assert.equal((await x.read('snakes/demo-male')).soldPrice, undefined);
   }
 });
 

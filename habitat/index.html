@@ -47,7 +47,7 @@ header.top{position:sticky;top:0;z-index:20;background:#FFFFFF;border-bottom:1px
 .lopt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:#1A1614;font-size:14px;font-weight:500;text-align:left;cursor:pointer}
 .lopt:hover{background:#F2EEE9}
 .lopt svg{visibility:hidden}.lopt[aria-pressed="true"] svg{visibility:visible}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:1.5px solid transparent;border-radius:4px;font-size:15px;font-weight:700;line-height:1.3;text-align:center;text-decoration:none;cursor:pointer;transition:background-color .15s,color .15s,border-color .15s}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:1.5px solid transparent;border-radius:4px;font-size:15px;font-weight:700;line-height:1.3;text-align:center;text-decoration:none;cursor:pointer;transition:background-color .15s,color .15s,border-color .15s,transform .1s}
 .btn-red{background:#B3180A;border-color:#B3180A;color:#FFFFFF}
 .btn-red:hover{background:#8C1207;border-color:#8C1207;color:#FFFFFF}
 .btn-ghost{background:transparent;border-color:rgba(255,255,255,.75);color:#FFFFFF}
@@ -57,7 +57,7 @@ header.top{position:sticky;top:0;z-index:20;background:#FFFFFF;border-bottom:1px
 .btn-white{background:#FFFFFF;border-color:#FFFFFF;color:#B3180A}
 .btn-white:hover{background:#1A1614;border-color:#1A1614;color:#FFFFFF}
 .more{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:600;text-decoration:none}
-.chip{min-height:44px;padding:0 18px;border:1px solid #D9D2C9;border-radius:999px;background:#FFFFFF;color:#1A1614;font-size:14px;font-weight:500;cursor:pointer}
+.chip{min-height:44px;padding:0 18px;border:1px solid #D9D2C9;border-radius:999px;background:#FFFFFF;color:#1A1614;font-size:14px;font-weight:500;cursor:pointer;transition:border-color .15s,background-color .15s,color .15s,transform .1s}
 .chip:hover{border-color:#1A1614}
 .chip[aria-pressed="true"]{background:#1A1614;border-color:#1A1614;color:#FFFFFF}
 .pgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:40px 24px}
@@ -66,7 +66,13 @@ header.top{position:sticky;top:0;z-index:20;background:#FFFFFF;border-bottom:1px
 .badge{position:absolute;left:10px;top:10px;padding:4px 9px;border-radius:3px;background:#FFFFFF;color:#1A1614;font-size:12px;font-weight:700;line-height:1.4}
 .badge.res{background:#1A1614;color:#FFFFFF}
 .card{display:flex;flex-direction:column;gap:12px;min-width:0}
-.card:hover .ph img{transform:scale(1.03)}
+@media (hover:hover){.card:hover .ph img{transform:scale(1.03)}.card:hover .ph img.alt.ok{opacity:1}}
+/* T-0073 低調動態：商品卡進畫面才淡入、滑鼠移上去換第二張照片、按鈕按下回饋 */
+.ph img.alt{opacity:0;transition:opacity .4s ease,transform .35s ease}
+.btn:active,.chip:active{transform:scale(.97)}
+[data-mo] .card.rv{opacity:0;transform:translateY(14px)}
+[data-mo] .card.rv.in{opacity:1;transform:none;transition:opacity .5s ease,transform .5s ease;transition-delay:var(--d,0s)}
+@media print{[data-mo] .card.rv{opacity:1;transform:none}}
 .card h3{margin:0;font-size:16px;line-height:1.4;font-weight:700}
 .card .meta{margin:0;font-size:14px;line-height:1.55;color:#5C544E}
 .card .cid{margin:0;font-size:13px;line-height:1.5;color:#6E665F}
@@ -223,7 +229,7 @@ textarea.inp{min-height:120px;resize:vertical}
 @media (max-width:760px){.pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}.dgrid{grid-template-columns:1fr}.dbody{padding:20px}}
 @media (max-width:760px){.hero{display:block;min-height:0}.hero-img{position:relative;inset:auto;height:auto;aspect-ratio:4 / 3;object-position:100% 50%}.hero-scrim{display:none}.hero-body{padding-top:28px;padding-bottom:44px}}
 @media (max-width:480px){.mark{width:38px}.brand-word{font-size:18px}.brand{gap:10px}.hide-sm{display:none}}
-@media (prefers-reduced-motion:reduce){.ph img,.btn,.faq summary svg{transition:none}.card:hover .ph img{transform:none}}
+@media (prefers-reduced-motion:reduce){.ph img,.ph img.alt,.btn,.chip,.faq summary svg,[data-mo] .card.rv.in{transition:none}.card:hover .ph img,.btn:active,.chip:active{transform:none}[data-mo] .card.rv{opacity:1;transform:none}}
 </style>
 </head>
 <body>
@@ -739,6 +745,34 @@ const habitatDb = db(habitatApp());
 // Google 不讓 App 的內建瀏覽器登入：LINE 可以用網址參數改開手機瀏覽器，其他 App 請客人自己選「用瀏覽器開啟」。
 const INAPP = (() => { const ua = navigator.userAgent || ''; return /\bLine\//i.test(ua) ? 'line' : /FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|; wv\)/i.test(ua) ? 'app' : ''; })();
 const $ = id => document.getElementById(id);
+// 低調動態（T-0073）：商品卡進到畫面才淡入；看過的卡片重畫時不再閃。系統開「減少動態」就不做，沒跑 JS 內容照常顯示。
+const MOTION = 'IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (MOTION) document.documentElement.dataset.mo = '1';
+const seenCards = new Set(), watching = new Map();
+const revealIO = MOTION ? new IntersectionObserver(entries => {
+  entries.filter(en => en.isIntersecting).forEach((en, i) => {
+    en.target.style.setProperty('--d', Math.min(i, 5) * 0.06 + 's');
+    en.target.classList.add('in');
+    seenCards.add(en.target.dataset.k);
+    revealIO.unobserve(en.target);
+  });
+}, { rootMargin: '0px 0px -8% 0px' }) : null;
+function reveal(grid) {
+  if (!revealIO) return;
+  (watching.get(grid) || []).forEach(el => revealIO.unobserve(el));
+  const cards = [...grid.querySelectorAll('.card[data-k]')].filter(c => !seenCards.has(c.dataset.k));
+  cards.forEach(c => { c.classList.add('rv'); revealIO.observe(c); });
+  watching.set(grid, cards);
+}
+// 第二張照片：滑鼠第一次移到卡片上才下載（手機不會多抓圖），載好才淡入。
+document.addEventListener('pointerover', e => {
+  if (e.pointerType !== 'mouse') return;
+  const img = e.target.closest?.('.card')?.querySelector('img.alt[data-src]');
+  if (!img) return;
+  img.addEventListener('load', () => img.classList.add('ok'), { once: true });
+  img.src = img.dataset.src;
+  img.removeAttribute('data-src');
+});
 
 function t(path) { return get(STR[lang], path) ?? get(STR.zh, path) ?? ''; }
 function enabledLangs() { return LANGS.filter(l => l.key === 'zh' || settings.langs[l.key] !== false); }
@@ -786,13 +820,14 @@ function renderGrid() {
   if (!showAll) list = list.slice(0, limit);
   $('show-all').hidden = showAll || total <= limit;
   grid.innerHTML = list.map((a, i) => {
-    const pic = mainPhoto(a.photos);
-    return `<article class="card">
-<button type="button" class="ph" data-open="${esc(a.id)}" aria-label="${esc(a.morph)} ${esc(a.code)}">${pic ? `<img src="${esc(sized(pic, 600))}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}">` : ''}<span class="badge${a.status === 'res' ? ' res' : ''}">${esc(t('st.' + a.status))}</span></button>
+    const pic = mainPhoto(a.photos), pic2 = pic && Array.isArray(a.photos) ? a.photos.filter(Boolean)[1] || '' : '';
+    return `<article class="card" data-k="a${esc(a.id)}">
+<button type="button" class="ph" data-open="${esc(a.id)}" aria-label="${esc(a.morph)} ${esc(a.code)}">${pic ? `<img src="${esc(sized(pic, 600))}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}">` : ''}${pic2 ? `<img class="alt" data-src="${esc(sized(pic2, 600))}" alt="">` : ''}<span class="badge${a.status === 'res' ? ' res' : ''}">${esc(t('st.' + a.status))}</span></button>
 <div style="display:flex; flex-direction:column; gap:4px"><h3>${esc(a.morph || speciesName(a))}</h3><p class="meta">${esc(animalMeta(a))}</p><p class="cid">${esc(t('idLabel'))} ${esc(a.code)}</p></div>
 <div class="cfoot"><span class="price">${esc(priceText(a))}</span><a href="#wholesale" class="sub-link">${esc(t('dealer'))}</a></div>
 </article>`;
   }).join('');
+  reveal(grid);
   empty.hidden = list.length > 0;
   empty.textContent = loadFailed ? t('arr.loadErr') : t(filter === 'all' ? 'arr.emptyAll' : 'arr.empty');
 }
@@ -917,12 +952,13 @@ function renderSupGrid() {
     const badge = s.stock === 'low' || s.stock === 'out' ? `<span class="badge${s.stock === 'out' ? ' res' : ''}">${esc(B.stock[s.stock])}</span>` : '';
     const price = Number(s.price) > 0 ? 'NT$ ' + Number(s.price).toLocaleString('en-US') : t('price');
     const info = [s.spec ? `${B.spec} ${s.spec}` : '', `${B.code} ${s.code}`].filter(Boolean).join(dot);
-    return `<article class="card">
+    return `<article class="card" data-k="s${esc(s.code)}">
 <div class="ph sup">${s.photo ? `<img src="${esc(sized(s.photo, 600))}" alt="" loading="lazy">` : `<span class="nop">${esc(B.noPhoto)}</span>`}${badge}</div>
 <div style="display:flex; flex-direction:column; gap:4px"><h3>${esc(s.name)}</h3>${s.d ? `<p class="meta">${esc(s.d)}</p>` : ''}<p class="cid">${esc(info)}</p></div>
 <div class="cfoot"><span class="price">${esc(price)}</span><a ${ask} class="sub-link">${esc(B.ask)}<span class="sr"> ${esc(s.name)}</span></a></div>
 </article>`;
   }).join('');
+  reveal($('sup-grid'));
 }
 
 // ---------- 飼養知識（T-0069）：文章在 guides.mjs，打開時才載入；網址 #guide/<slug> 可以直接分享 ----------

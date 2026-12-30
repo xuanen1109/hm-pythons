@@ -1,4 +1,5 @@
 import { assertWebsiteState } from './website-projection.mjs';
+import { amountsWriter } from './private-amounts.mjs';
 // Shared by the catalog status actions and the sales form. Prices are whole TWD.
 export function saleMoney(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -65,6 +66,8 @@ export async function saveCatalogSale({ sdk, db, snakeId, patch, confirmation = 
       if (!confirmation || quote.fingerprint !== confirmation.fingerprint) throw new Error('價格或銷售資料已變動，未儲存；請重新確認成交價');
       soldPrice = quote.locked ? quote.price : saleMoney(confirmation.price);
       if (soldPrice === null) throw new Error('請填寫有效的實際成交價（整數元，可填0）');
+      // 官網個體誰都讀得到，成交價不寫在上面：有銷售紀錄就存銷售紀錄，沒有才存後台專用的資料
+      if (!saleRef) (await amountsWriter({ sdk, db, tx })).save(snakeId, { code: String(snake.code || ''), soldPrice, soldPriceCapturedAt: sdk.serverTimestamp() });
       if (saleRef && !quote.locked) {
         salePatch = {
           price: soldPrice,
@@ -79,7 +82,6 @@ export async function saveCatalogSale({ sdk, db, snakeId, patch, confirmation = 
     }
     const snakePatch = { ...patch, updatedAt: sdk.serverTimestamp() };
     if (patch.status && patch.status !== 'ready') snakePatch.publicStatus = patch.status;
-    if (soldPrice !== null) Object.assign(snakePatch, { soldPrice, soldPriceCapturedAt: sdk.serverTimestamp() });
     tx.update(snakeRef, snakePatch);
     return { snakePatch, salePatch, soldPrice };
   });
